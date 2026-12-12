@@ -96,7 +96,7 @@ export function QuotationCart({ sedes, contactos }: QuotationCartProps) {
                   <ShoppingBag className="w-12 h-12 stroke-1 text-outline" />
                   <p className="text-sm font-medium">No has agregado productos a tu cotización.</p>
                   <p className="font-mono text-xs text-outline">
-                    Explora el catálogo y haz clic en "Cotizar ahora".
+                    Explora el catálogo y haz clic en &quot;Cotizar ahora&quot;.
                   </p>
                 </div>
               ) : (
