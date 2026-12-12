@@ -1,16 +1,10 @@
 import Link from "next/link";
 import Image from "next/image";
-import { Fragment } from "react";
-import { MapPin, Phone, Mail, Share2, type LucideIcon } from "lucide-react";
+import { DirectContact } from "@/shared/components/Commercial";
+import { MapPin, Mail, Share2, type LucideIcon } from "lucide-react";
 import { FaFacebook, FaInstagram, FaYoutube } from "react-icons/fa6";
 import { IconType } from "react-icons";
 import { SedeOption } from "@/shared/lib/types";
-import {
-  WHATSAPP_NUMBERS,
-  formatWhatsAppNumber,
-  cleanWhatsAppNumber,
-} from "@/cotizacion/lib/whatsapp";
-
 export interface RedSocial {
   id: string;
   nombre: string;
@@ -18,15 +12,9 @@ export interface RedSocial {
   icono: string;
 }
 
-export interface ContactoFooter {
-  nombre?: string;
-  whatsapp: string;
-}
-
 interface FooterProps {
   sedes: (SedeOption & { direccion?: string })[];
   redes?: RedSocial[];
-  contactos?: ContactoFooter[];
   email?: string;
 }
 
@@ -42,14 +30,8 @@ const CURRENT_YEAR = new Date().getFullYear();
 export function Footer({
   sedes,
   redes = [],
-  contactos = [],
   email = DEFAULT_EMAIL,
 }: FooterProps) {
-  // Obtener la lista de números (máximo 2 para mantener la línea limpia)
-  const phoneNumbers = (
-    contactos.length > 0 ? contactos.map((c) => c.whatsapp) : WHATSAPP_NUMBERS
-  ).slice(0, 2);
-
   return (
     <footer className="bg-primary text-on-primary">
       <div className="max-w-container-max mx-auto px-gutter py-14 md:py-20 grid grid-cols-1 md:grid-cols-12 gap-10">
@@ -64,33 +46,7 @@ export function Footer({
           />
 
           <div className="flex flex-col gap-2 text-sm">
-            {/* Teléfonos con separador | */}
-            <div className="inline-flex flex-wrap items-center gap-2 text-on-primary-container">
-              <Phone className="w-4 h-4 text-accent shrink-0" />
-              {phoneNumbers.map((phone, index) => {
-                const cleanPhone = cleanWhatsAppNumber(phone);
-                const displayPhone = formatWhatsAppNumber(phone);
-
-                return (
-                  <Fragment key={phone}>
-                    {index > 0 && (
-                      <span className="text-on-primary-container/40 select-none">
-                        |
-                      </span>
-                    )}
-                    <a
-                      href={`https://wa.me/${cleanPhone}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="hover:text-on-primary transition-colors whitespace-nowrap"
-                    >
-                      {displayPhone}
-                    </a>
-                  </Fragment>
-                );
-              })}
-            </div>
-
+            <DirectContact />
             <a
               href={`mailto:${email}`}
               className="inline-flex items-center gap-2 text-on-primary-container hover:text-on-primary transition-colors w-fit"

@@ -35,11 +35,12 @@ export function QuotationCart({ sedes, contactos }: QuotationCartProps) {
   const [selectedNumber, setSelectedNumber] = useState(
     () => recipientOptions[0]?.number ?? ""
   );
-  const { items, updateQuantity, removeItem, clearCart, getTotalItems } =
+  const { items, updateQuantity, removeItem, clearCart } =
     useCartStore();
   const { activeSedeSlug } = useSedeStore();
 
-  const totalItems = getTotalItems();
+  // Use the same Zustand snapshot as the list, including during SSR hydration.
+  const totalItems = items.reduce((total, item) => total + item.cantidad, 0);
 
   // Encontrar la información de la sede activa
   const activeSede =

@@ -45,11 +45,11 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
 
   return {
     title,
-    description: `Cotiza ${producto.nombre} (${producto.medidasDisplay || "Medidas personalizadas"}). Venta directa y despacho a Talara, Paita y Chiclayo.`,
+    description: `Consulta precio y disponibilidad de ${producto.nombre} (${producto.medidasDisplay || "Medidas personalizadas"}). Venta directa y despacho a Talara, Paita y Chiclayo.`,
     alternates: { canonical: `/producto/${producto.slug}` },
     openGraph: {
       title,
-      description: `Cotiza ${producto.nombre} (${producto.medidasDisplay || "Medidas personalizadas"}). Venta directa y despacho a Talara, Paita y Chiclayo.`,
+      description: `Consulta precio y disponibilidad de ${producto.nombre} (${producto.medidasDisplay || "Medidas personalizadas"}). Venta directa y despacho a Talara, Paita y Chiclayo.`,
       url: `/producto/${producto.slug}`,
       siteName: "Maderera San Judas Tadeo",
       locale: "es_PE",
@@ -84,6 +84,7 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
     (await getDefaultSede());
 
   const activeSede = {
+    selected: !!activeSedeBD && (await searchParams).sede === activeSedeBD.slug,
     id: activeSedeBD?.id || "",
     nombre: activeSedeBD?.nombre || "Talara",
     slug: activeSedeBD?.slug || "talara",
@@ -273,7 +274,7 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
             />
 
             <Link
-              href={`/catalogo/${producto.categoria.slug}?sede=${activeSede.slug}`}
+              href={`/catalogo/${producto.categoria.slug}${activeSede.selected ? "?sede=" + encodeURIComponent(activeSede.slug) : ""}`}
               className="font-mono text-xs text-on-surface-variant hover:text-secondary flex items-center justify-center gap-1 mt-1"
             >
               <ArrowLeft className="w-3.5 h-3.5" />

@@ -1,3 +1,4 @@
+import { DirectContact } from "@/shared/components/Commercial";
 import type { Metadata } from "next";
 import Image from "next/image";
 import {
@@ -9,7 +10,6 @@ import {
   Wrench,
   Truck,
   MapPin,
-  Phone,
   Mail,
 } from "lucide-react";
 import { MeasureTape } from "@/shared/components/visual/MeasureTape";
@@ -77,7 +77,7 @@ const SERVICES = [
   },
 ];
 
-const WHATSAPP_LINK = "https://wa.me/51933332094";
+
 
 export default async function NosotrosPage() {
   const content = await getContentImages();
@@ -231,34 +231,19 @@ export default async function NosotrosPage() {
               Inicie su Proyecto
             </h2>
             <p className="mt-6 text-on-surface-variant leading-relaxed text-base">
-              Póngase en contacto con nuestros especialistas para cotizar
+              Póngase en contacto con nuestros especialistas para consultar sobre
               materiales o solicitar asesoría estructural. Estamos listos para
               proveer la base de su próxima gran obra.
             </p>
 
             <div className="mt-10 flex flex-col gap-3">
-              <a
-                href={WHATSAPP_LINK}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-3 bg-secondary text-on-secondary font-display text-xl uppercase tracking-wide px-8 py-4 shadow-plate hover:brightness-95 transition-[filter]"
-              >
-                <Phone className="w-5 h-5" strokeWidth={2} />
-                Cotizar por WhatsApp
-              </a>
-
+              <DirectContact />
               <div className="border-t-2 border-outline-variant mt-4 pt-4 flex flex-col gap-3">
                 <p className="flex items-center gap-3 text-sm text-primary font-semibold">
                   <span className="w-9 h-9 bg-primary flex items-center justify-center shrink-0">
                     <MapPin className="w-4 h-4 text-on-primary" />
                   </span>
                   Sede Principal: Piura, Perú
-                </p>
-                <p className="flex items-center gap-3 text-sm text-primary font-semibold">
-                  <span className="w-9 h-9 bg-primary flex items-center justify-center shrink-0">
-                    <Phone className="w-4 h-4 text-on-primary" />
-                  </span>
-                  +51 933 332 094
                 </p>
                 <p className="flex items-center gap-3 text-sm text-primary font-semibold">
                   <span className="w-9 h-9 bg-primary flex items-center justify-center shrink-0">

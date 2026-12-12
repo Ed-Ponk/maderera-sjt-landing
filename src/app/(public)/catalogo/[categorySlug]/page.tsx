@@ -103,6 +103,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
   }
 
   const activeSede = {
+    selected: !!activeSedeBD && (await searchParams).sede === activeSedeBD.slug,
     id: activeSedeBD.id,
     nombre: activeSedeBD.nombre,
     slug: activeSedeBD.slug,

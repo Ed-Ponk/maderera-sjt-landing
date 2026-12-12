@@ -1,3 +1,4 @@
+import { DirectContact } from "@/shared/components/Commercial";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -72,31 +73,23 @@ export default async function SedeDetailPage({ params }: SedePageProps) {
   const cover =
     sede.imagenes[0]?.url ?? sede.imagenUrl ?? null;
 
-  const whatsappDigits = (sede.telefono || "").replace(/\D/g, "");
-  const whatsappLink = whatsappDigits
-    ? `https://wa.me/${whatsappDigits}`
-    : null;
-
   const plates = [
     {
       icon: MapPin,
       label: "Dirección",
       value: sede.direccion,
-      href: null as string | null,
     },
     {
       icon: Phone,
-      label: "Teléfono y WhatsApp",
+      label: "Teléfono",
       value: sede.telefono,
-      href: whatsappLink,
     },
     {
       icon: Clock,
       label: "Estado de Atención",
       value: sede.esProximamente
-        ? "Próxima apertura / Cotizaciones en línea"
+        ? "Próxima apertura"
         : "Atención presencial y despacho",
-      href: null as string | null,
     },
   ];
 
@@ -166,6 +159,8 @@ export default async function SedeDetailPage({ params }: SedePageProps) {
         </Link>
       </div>
 
+      <DirectContact />
+
       {/* Placas de datos */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {plates.map((p) => {
@@ -182,19 +177,7 @@ export default async function SedeDetailPage({ params }: SedePageProps) {
             </div>
           );
 
-          return p.href ? (
-            <a
-              key={p.label}
-              href={p.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:border-secondary transition-colors"
-            >
-              {inner}
-            </a>
-          ) : (
-            <div key={p.label}>{inner}</div>
-          );
+          return <div key={p.label}>{inner}</div>;
         })}
       </div>
 

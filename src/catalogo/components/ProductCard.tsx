@@ -5,8 +5,8 @@ import Link from "next/link";
 import { BadgeCheck } from "lucide-react";
 import { TipoProducto, EstadoDisponibilidad } from "@/shared/lib/types";
 import { SpecStrip } from "./SpecStrip";
-import { CTAButton, CTAState, resolveCTAState } from "@/cotizacion/components/CTAButton";
-import { useCartStore } from "@/cotizacion/store/useCartStore";
+import { CTAState, resolveCTAState } from "@/cotizacion/components/CTAButton";
+import { ProductDetailCTA } from "./ProductDetailCTA";
 import { cn } from "@/shared/lib/utils";
 
 export interface ProductCardData {
@@ -33,6 +33,7 @@ interface ProductCardProps {
     id: string;
     nombre: string;
     slug: string;
+    selected?: boolean;
     esProximamente: boolean;
   };
 }
@@ -65,7 +66,7 @@ function StockStamp({ ctaState }: { ctaState: CTAState }) {
 }
 
 export function ProductCard({ producto, activeSede }: ProductCardProps) {
-  const addItem = useCartStore((state) => state.addItem);
+  const href = `/producto/${producto.slug}` + (activeSede.selected ? `?sede=${encodeURIComponent(activeSede.slug)}` : "");
 
   // UNWRAP SEGURO DE RELACIÓN PRODUCTO-SEDE:
   // producto.sedes contiene las filas filtradas para la sede activa (0 o 1 elemento).
@@ -74,21 +75,13 @@ export function ProductCard({ producto, activeSede }: ProductCardProps) {
   // Lógica unificada de estado de CTA
   const ctaState = resolveCTAState(activeSede, productSedeRelation);
 
-  const handleAddToCart = () => {
-    addItem({
-      productoId: producto.id,
-      productoNombre: producto.nombre,
-      medidasDisplay: producto.medidasDisplay,
-    });
-  };
-
   return (
     <article className="bg-surface-container-lowest border-2 border-outline-variant shadow-plate hover:border-secondary transition-colors flex flex-col h-full">
       <Link
-        href={`/producto/${producto.slug}`}
+        href={href}
         className="group relative block w-full aspect-[4/3] bg-surface-variant overflow-hidden"
       >
-        <StockStamp ctaState={ctaState} />
+        {(productSedeRelation || activeSede.esProximamente) && <StockStamp ctaState={ctaState} />}
         {producto.destacado && (
           <div className="absolute top-3 right-3 z-10 bg-background text-primary font-sans font-bold uppercase text-xs tracking-wide py-1 px-2.5 border border-outline-variant shadow-sm flex items-center gap-1">
             <BadgeCheck className="w-3 h-3 text-accent-deep" />
@@ -107,7 +100,7 @@ export function ProductCard({ producto, activeSede }: ProductCardProps) {
 
       <div className="p-5 flex flex-col flex-grow justify-between gap-4 border-t-2 border-primary">
         <div className="flex flex-col gap-3">
-          <Link href={`/producto/${producto.slug}`} className="hover:text-secondary transition-colors">
+          <Link href={href} className="hover:text-secondary transition-colors">
             <h3 className="font-display text-2xl uppercase tracking-wide text-on-surface leading-tight line-clamp-1">
               {producto.nombre}
             </h3>
@@ -127,7 +120,7 @@ export function ProductCard({ producto, activeSede }: ProductCardProps) {
         </div>
 
         <div className="pt-1">
-          <CTAButton ctaState={ctaState} onAddToCart={handleAddToCart} />
+          <ProductDetailCTA compact producto={producto} activeSede={activeSede} productSedeRelation={productSedeRelation} />
         </div>
       </div>
     </article>

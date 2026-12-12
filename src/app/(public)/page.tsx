@@ -156,7 +156,7 @@ export default async function HomePage() {
             <p className="mt-8 text-lg text-on-surface-variant leading-relaxed max-w-md">
               Tablones, triplays y acabados con especificaciones reales —
               densidad, humedad y medidas — y stock verificado en cada sede.
-              Arme su despiece y cotice directo por WhatsApp.
+              Consulte precios y disponibilidad por sede.
             </p>
             <div className="mt-10 flex flex-wrap items-center gap-4">
               <Link

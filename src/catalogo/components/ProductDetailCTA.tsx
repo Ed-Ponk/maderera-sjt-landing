@@ -1,11 +1,15 @@
 "use client";
 
 import React from "react";
-import { CTAButton, resolveCTAState } from "@/cotizacion/components/CTAButton";
-import { useCartStore } from "@/cotizacion/store/useCartStore";
+import { resolveCTAState } from "@/cotizacion/components/CTAButton";
+import dynamic from "next/dynamic";
+import { DirectContact, useCommercial } from "@/shared/components/Commercial";
 import { EstadoDisponibilidad } from "@/shared/lib/types";
 
+const CartAction = dynamic(() => import("@/cotizacion/components/CartAction"));
+
 interface ProductDetailCTAProps {
+  compact?: boolean;
   producto: {
     id: string;
     nombre: string;
@@ -20,25 +24,17 @@ interface ProductDetailCTAProps {
 }
 
 export function ProductDetailCTA({
+  compact,
   producto,
   activeSede,
   productSedeRelation,
 }: ProductDetailCTAProps) {
-  const addItem = useCartStore((state) => state.addItem);
-
-  const ctaState = resolveCTAState(activeSede, productSedeRelation);
-
-  const handleAddToCart = () => {
-    addItem({
-      productoId: producto.id,
-      productoNombre: producto.nombre,
-      medidasDisplay: producto.medidasDisplay,
-    });
-  };
-
-  return (
-    <div className="w-full">
-      <CTAButton ctaState={ctaState} onAddToCart={handleAddToCart} className="py-4 text-sm" />
+  const { enabled } = useCommercial();
+  if (!enabled) return (
+    <div className="w-full border-2 border-current px-3 py-1 text-center font-semibold text-primary">
+      <DirectContact product={producto.nombre} />
     </div>
   );
+  return <CartAction producto={producto} ctaState={resolveCTAState(activeSede, productSedeRelation)}
+    className={compact ? undefined : "py-4 text-sm"} />;
 }
