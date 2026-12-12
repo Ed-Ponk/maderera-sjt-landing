@@ -99,3 +99,20 @@ python3 scripts/verify-phase1.py --smoke
 - Antes de compilar, la base sintética ya desconectada se renombra a prod.db dentro de una SJT_DATA_ROOT privada temporal, hermana del checkout de ensayo. Se ajustan IMAGES_ROOT, BACKUP_DIR, SJT_ENV y NODE_ENV para producción simulada sin cambiar storagePaths. Se usa una clave de sesión efímera, URLs loopback y un host administrativo reservado .invalid. Nunca se copia .env, public, .next ni una base existente.
 - Solo si yarn build termina con éxito se ejecuta yarn start en 127.0.0.1 con puerto temporal. Se comprueban diez respuestas HTTP, incluidas redirecciones y destinos de retorno. Se detiene el grupo del servidor en finally y al salir se limpia solo el entorno temporal creado. No es una prueba de navegador ni de hosting.
 - El ensayo busca texto en el HTML de respuestas 200 excluyendo cabecera, scripts, estilos, plantillas y noscript. Comprueba la ausencia de la envoltura de error en esos 200. En redirecciones 307 de App Router la envoltura también puede aparecer, por lo que se verifica Location, el retorno administrativo y el contenido de las páginas de destino. Quedan fuera la visibilidad por CSS, la hidratación y la interacción en navegador.
+
+## Fase 2 · Cotizador y contacto
+
+El layout público lee QUOTATIONS_ENABLED en servidor. Solo el literal true activa el módulo. Si falta, vale false o contiene otra cadena, permanece apagado. El contexto de React recibe el booleano y un directorio público reducido. Las páginas prerenderizadas leen la configuración durante el build o regeneración y las dinámicas durante el render en servidor. Mantener los mismos valores en compilación y ejecución. Para cambiar el estado generar un build limpio, sustituir el artefacto completo, reiniciar el proceso e invalidar cachés de páginas de la versión anterior. Las pestañas abiertas requieren recarga. Reactivación productiva sujeta a aprobación y resolución de COT-001 a COT-011.
+
+SJT_BRANCH_CONTACTS es una lista JSON del servidor con pares de cadenas [Sede.id, Contacto.id]. El valor por defecto es []. Solo cargar vínculos aprobados. Una lista mal formada o con sede duplicada invalida toda la asignación. Cambios de directorio requieren renovar páginas estáticas. Los datos de contacto empresariales quedan en [referencia comercial](COMMERCIAL_DATA.md). Las variables NEXT_PUBLIC_WHATSAPP heredadas solo corresponden al cotizador suspendido.
+
+Ejecutar en entorno aislado con caché y requisitos de Fase 1. Cada ensayo crea su propio árbol temporal, solo copia las fuentes revisadas, inicializa SQLite sintética y detiene su servidor. No utilizar los datos comerciales del documento en las pruebas.
+
+```sh
+yarn test
+python3 scripts/test-environment.py
+python3 scripts/verify-phase1.py --smoke --quotations false
+python3 scripts/verify-phase1.py --smoke --quotations true
+```
+
+Opcionalmente, definir SJT_CHROMIUM como ruta absoluta al ejecutable Chromium local con bibliotecas compatibles al invocar cada comando --smoke. tests/cart-browser.mjs usa el protocolo DevTools por tubería desde Node, un perfil temporal y ancho móvil de 390 px. Requiere que Chromium pueda iniciar en la plataforma. Sin esa variable se ejecuta únicamente la verificación HTTP. No abrir enlaces externos ni usar perfiles personales. Cada navegación del ensayo de navegador precarga un carrito sintético de dos unidades antes del código de aplicación. Se comprueba la preservación con la bandera apagada y el contador, agregado y Ticket de Corte con ella encendida.

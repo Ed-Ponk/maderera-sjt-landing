@@ -91,3 +91,45 @@ El registro anterior corresponde al primer intento. PASS técnico local sobre f9
 | /admin | 307 | /admin/login con callbackUrl=/admin |
 | /admin/productos | 307 | /admin/login con callbackUrl=/admin/productos |
 | /admin/login | 200 | Panel |
+
+## Fase 2 · Delimitación comercial
+
+Base 9082edd, rama estabilizacion/fase-2-comercial. ADR-001 y ADR-002. Ver [configuración y ensayos](ENVIRONMENT.md) y [directorio comercial pendiente de validación](COMMERCIAL_DATA.md).
+
+| Entrada o dependencia | Desactivado por defecto | Reactivación técnica |
+|---|---|---|
+| Layout público y Header, también móvil | El servidor entrega un booleano. Sin disparador, contador, panel ni Ticket de Corte | Carga diferida de QuotationCart |
+| ProductCard de inicio, grilla y relacionados, ProductDetailCTA de ficha | Consulta independiente por sede, sin addItem | CartAction carga el store y conserva CTAButton para estados disponibles, a pedido, sin disponibilidad o próxima apertura |
+| useCartStore y generador histórico de WhatsApp | Los componentes que importan el store quedan fuera del árbol. No se borra ni migra maderera-sjt-cart | Zustand vuelve a hidratar el formato anterior si el navegador lo conserva |
+| Nosotros, Footer, Sedes | Contacto directo sin teléfono implícito ni destinatario general | Conservan el mismo canal directo |
+| Hero, metadatos de producto y textos de sede | Texto neutral | Se conserva el texto neutral |
+
+Sin página, endpoint ni Server Action de cotización identificados. El Ticket de Corte forma parte del panel del carrito. Ocultar exclusivamente Header dejaría operativos los botones de las tarjetas y fichas, incluida la consulta a pedido, y la hidratación por importación del store. La cinta gráfica de medidas no inicia el carrito.
+
+La URL de una sede o el parámetro explícito sede determinan la consulta. Una sede predeterminada de inventario no expresa una elección. Sin selección, abrir el selector del CTA. Los enlaces de tarjeta conservan la selección explícita y se omite el sello de stock sin relación de inventario. Sigue pendiente armonizar filtros, selector persistido, navegación y disponibilidad en Fase 3. No se comprobaron destinos empresariales.
+
+COT-001, COT-002, COT-003, COT-004, COT-005, COT-006, COT-007, COT-008, COT-009, COT-010 y COT-011 permanecen abiertos. La suspensión limita su exposición. El flujo histórico activado todavía admite destinatarios generales y datos predeterminados. No autorizarlo para producción. DEP-007 sigue mitigado. Producción NO-GO.
+
+### Evidencia local de Fase 2 · 12 de diciembre de 2026
+
+TypeScript 0, ESLint 0 con nueve advertencias anteriores, yarn test 21/21 (10 previas y 11 de política y contacto), regresión de Fase 0 con salida 0. Cada estado tuvo instalación congelada desde caché, Prisma validate y generate, build con 15/15 páginas, inicio local y 10/10 escenarios HTTP de Fase 1. Con false también se verificó la URL de producto para una sede con asociación y otra con teléfono sin asociación.
+
+El primer ensayo Chromium detectó un error React 306 al exponer directamente el proveedor de contexto al layout. Se encapsuló en un componente cliente. Al reactivar con datos persistidos se detectó React 418 porque el contador leía el store en vivo durante la hidratación. Ahora suma la misma instantánea de items que usa la lista. La verificación final rechaza excepciones del navegador.
+
+Con Chromium local, perfil privado y ventana móvil, inicio, categoría y ficha pasaron en ambas compilaciones (salidas 0 y 0). Se abrió el menú móvil. Con false hubo enlace de consulta visible y ninguna operación observada de getItem, setItem, removeItem o clear sobre el carrito precargado, que permaneció idéntico. Con true se recuperaron dos unidades, se agregó una y se abrió el Ticket de Corte. Perfiles independientes, sin envío de mensajes, sin ensayo de destinatarios reales ni certificación de todos los navegadores. Servidores detenidos. Resultado condicionado a validación comercial en Fase 3. Sin autorización de commits.
+
+### Cierre técnico condicionado · Fase 2
+
+Criterio 11 — Asociación del contacto comercial con la sede correcta — **PARCIAL**. Las pruebas cubren asociaciones sintéticas. La decisión arquitectónica, los vínculos empresariales y la validación de los destinatarios corresponden a Fase 3. SJT_BRANCH_CONTACTS es provisional y queda vacío por defecto. Los otros 24 criterios se evalúan dentro del alcance técnico local. El cierre no habilita producción ni inicia Fase 3.
+
+| Dependencia abierta | Estado |
+|---|---|
+| F2-DATA-001 · Relación definitiva Sede–Contacto | Pendiente de decisión |
+| F2-DATA-002 · Número compartido de Talara y Chiclayo | Pendiente de confirmación |
+| F2-DATA-003 · Chiclayo operativa en datos y páginas | Pendiente de consolidación |
+| F2-DATA-004 · Gestión de vínculos en el panel | Pendiente |
+| F2-DATA-005 · Coherencia de URL, selector y sede persistida | Pendiente |
+| F2-DATA-006 · Inventario ausente y estados predeterminados | Mitigado parcialmente al omitir el sello sin registro |
+| F2-DATA-007 · Direcciones y horarios | Pendiente de confirmación |
+
+**Propuesta de Fase 3 pendiente de aprobación.** Evaluar una relación opcional muchos a uno de Sede a Contacto mediante clave foránea. Cada sede tendría como máximo un contacto comercial principal, y varias sedes podrían compartirlo. Conservar Sede.telefono separado de WhatsApp y evaluar mantener la unicidad de Contacto.whatsapp tras normalizar. Administrar los vínculos desde el panel con validación en servidor e integridad referencial. Si un contacto queda inactivo, suspender el enlace. Evaluar restringir la eliminación hasta desvincularlo o dejar el vínculo nulo de forma explícita. Nunca elegir otro destinatario automáticamente. Sin cambios de esquema ni migraciones en Fase 2.

@@ -22,3 +22,5 @@ Comercio electrónico, pagos en línea, pedidos persistentes, precios automátic
 ## Límites de ejecución
 
 Una fase por autorización, sin ejecución simultánea. Conservar cambios locales y datos. Sin cambios en bases reales, semillas destructivas, acceso al hosting, DNS, correo, despliegues, push ni merge durante esta etapa. Registrar al cierre archivos, comandos, resultados, limitaciones, hallazgos abiertos, criterios y veredicto. Esperar autorización para continuar.
+
+La [referencia comercial de Fase 2](COMMERCIAL_DATA.md) recoge las direcciones, horarios y canales aportados, junto con las confirmaciones pendientes. Rigen ADR-001 y ADR-002. La reactivación técnica en pruebas no autoriza su uso productivo.
