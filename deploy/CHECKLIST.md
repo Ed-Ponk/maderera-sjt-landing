@@ -1,66 +1,38 @@
-# CHECKLIST — pasos manuales de deploy (requieren acceso SSH real al VPS)
+# Checklist previo al despliegue de SJT v1.0
 
-Consolidación de todos los pasos que NO se pueden hacer desde el repo y quedaron
-documentados en distintas respuestas. Marcar cada uno al ejecutarlo el día del deploy.
+Pendiente de aprobación y validación. Rigen [ADR-005 a ADR-007](../docs/production/DECISIONS.md) y el [procedimiento de entorno](../docs/production/ENVIRONMENT.md). Las plantillas Nginx antiguas no están listas para instalar.
 
-## DNS
-- [ ] Crear registro A para `admin.madererasjt.com` apuntando al mismo VPS que `madererasjt.com`.
-      Verificar: `getent hosts madererasjt.com admin.madererasjt.com`
+## Matriz para consultar al proveedor de hosting o cPanel
 
-## Nginx
-- [ ] Copiar los server blocks al VPS:
-      - `deploy/nginx/madererasjt.com.conf` (sitio principal) → `/etc/nginx/sites-available/`
-      - `deploy/nginx/admin.madererasjt.com.conf` (subdominio admin) → `/etc/nginx/sites-available/`
-      Si ya existen server blocks propios, MERGE: agregar `client_max_body_size 6M;`
-      (server scope) al bloque del dominio principal — sin esto Nginx responde 413
-      antes que la app para imágenes cercanas a 5MB subidas por `/admin/*`.
-- [ ] `sudo nginx -t && sudo systemctl reload nginx`
+El proveedor debe confirmar cada punto por escrito o mediante evidencia del plan contratado. La disponibilidad local de herramientas no demuestra compatibilidad del hosting.
 
-## TLS (certbot)
-- [ ] `sudo certbot --nginx -d madererasjt.com -d admin.madererasjt.com`
-      (asegurar X-Forwarded-Proto y `AUTH_TRUST_HOST=true` ya presente en .env).
+| Necesidad | Evidencia o pregunta | Estado |
+|---|---|---|
+| Node y Yarn | Versiones, arquitectura, gestor de paquetes y posibilidad de ejecutar next start | Pendiente |
+| SSR | ¿Proceso Next persistente detrás de proxy con páginas dinámicas y /_next? | Pendiente |
+| Server Actions | ¿Se conservan método POST, origen, host, cookies y cabeceras de proxy? | Pendiente |
+| Route Handlers | ¿Se admiten API, multipart y entrega de /uploads? Revisar límite de cuerpo de 6 MiB para archivos de hasta 5 MiB | Pendiente |
+| Prisma y SQLite | Linux, arquitectura, OpenSSL, motores nativos, sqlite3, bloqueo local y permisos de escritura | Pendiente |
+| Sharp | Compatibilidad de binarios, libvips y límites de memoria para imágenes | Pendiente |
+| Persistencia | Directorios privados y volúmenes locales fuera de releases para base, imágenes y copias. Cuota, inodos y copia externa | Pendiente |
+| Variables | ¿Se pueden separar build, ejecución y cron, con secretos privados y entorno común para aplicación y backup? | Pendiente |
+| Supervisión | Una única instancia, reinicio tras fallo o reinicio del servidor, sin suspensión incompatible | Pendiente |
+| Terminal | SSH o equivalente para generar cliente, validar, recuperar y revertir | Pendiente |
+| Cron | Usuario, zona horaria, permisos, Bash, PATH de Node y sqlite3, tsx y notificación de fallos | Pendiente |
+| HTTPS | Certificados y renovación para el origen canónico y variantes que deban redirigir. Revisar HSTS antes de incluir otros hosts | Pendiente |
+| Administración | /admin y /admin/login en el dominio principal. Subdominio administrativo excluido por ADR-006 | Sin requisito de subdominio |
+| Logs | Acceso y rotación de registros de aplicación, proxy y tareas. Alertas y protección de secretos | Pendiente |
+| Recursos | CPU, RAM, disco, tiempo máximo de compilación y ejecución, acceso a fuentes y alternativa de build compatible | Pendiente |
 
-## Variables de entorno (app)
-- [ ] `NEXT_PUBLIC_SITE_URL` debe apuntar al dominio real de producción
-      (ej. `https://madererasjt.com`), NUNCA a `http://localhost:3000`.
-      Se usa en metadata base, canonical, Open Graph y sitemap — con localhost
-      todos los links SEO saldrían rotos. Verificar en el `.env` del contenedor
-      antes de iniciar.
-- [ ] `AUTH_URL` debe apuntar al sitio público real: `https://madererasjt.com`
-      (en .env local queda `http://localhost:3100` para desarrollo).
-- [ ] `ADMIN_HOST="admin.madererasjt.com"` presente en el .env del contenedor
-      (el middleware lo lee en build-time, con fallback al mismo valor).
+## Controles de Fases 6 y 7
 
-## Base de datos: decisión SQLite vs Postgres
-- Decisión: **se usa SQLite en producción** (no Postgres). El `docker-compose.yml`
-  trae un servicio postgres de referencia para una migración futura, pero NO es
-  el motor activo.
-- Justificación: tráfico bajo (landing de 3 sedes), `next start` en
-  single-process (sin PM2 cluster), escrituras solo desde el panel admin
-  (bajo volumen), y las lecturas públicas mayormente servidas por ISR.
-
-### Checklist de mitigación
-- [ ] `prisma/prod.db` (o `DB_PATH`) con permisos **600** en el VPS
-      (`chmod 600 <ruta>` post-deploy).
-- [ ] Archivo de base fuera de `/public` (ya cumplido: se sirve vía
-      `IMAGES_ROOT`/rutas internas, no desde el árbol público).
-- [ ] Cron de backup activo: `scripts/backup-db.sh` vía
-      `deploy/cron/madererasjt-backup` (3:00 AM diario, retención 14 días).
-- [ ] Retención de 14 días verificada (`find backups/ -name 'prod-*.db' -mtime +14`).
-
-### Trigger de migración a Postgres (revisar en el futuro, no ahora)
-- Migrar si se agrega **PM2 en modo cluster** o múltiples procesos Node
-  sirviendo la app.
-- Migrar si aparecen **escrituras concurrentes frecuentes desde el público**
-  (no solo desde el panel admin).
-- Nota: si se migra, **falta crear un Dockerfile** — `docker-compose.yml`
-  referencia `build: .` pero no existe Dockerfile en el repo todavía.
-
-## Verificación post-deploy
-- [ ] Subida real ~4.8MB vía `madererasjt.com/admin` NO debe devolver 413
-      (esperar 401/307 sin sesión, que es el flujo normal de auth).
-- [ ] Subida real ~4.8MB vía `admin.madererasjt.com/admin` NO debe devolver 413.
-- [ ] `curl -H "Host: admin.madererasjt.com" http://127.0.0.1:3000/login` → 200
-- [ ] `curl http://127.0.0.1:3000/robots.txt` incluye `Disallow: /admin`
-- [ ] `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/catalogo` → 200
-- [ ] Login en `madererasjt.com/admin` y en `admin.madererasjt.com` (flujo completo).
+- [ ] Verificar el entorno, la instancia única, DATABASE_URL, IMAGES_ROOT, BACKUP_DIR y permisos. Excluir semillas, db push y el Compose experimental.
+- [ ] Aprovisionar SJT_DATA_ROOT y BACKUP_DIR privados con cuenta exclusiva. Verificar permisos, almacenamiento persistente local, ausencia de enlaces y separación de SQLite, imágenes y copias.
+- [ ] Resolver F0-ENV-003 en Fase 6. Confirmar que el ejecutor funciona sin depender accidentalmente de tsx ausente en una instalación productiva.
+- [ ] Gestionar BACKUP_HMAC_KEY fuera del código, separada por entorno y accesible solo al trabajo de respaldo. Verificar manifiesto v2, autenticación, copia externa y restauración de SQLite e imágenes en destino nuevo.
+- [ ] Mantener BACKUP_RETENTION desactivada hasta confirmar aislamiento, /proc/self/fd, reloj, retención aprobada y pruebas de concurrencia. Preservar conjuntos antiguos. Vigilar advertencias, capacidad, bloqueos, .pending-* y .retiring-*.
+- [ ] Ensayar recuperación, retención y rollback en aislamiento antes de programar cron. Seguir [las instrucciones de recuperación y sus límites](../docs/production/ENVIRONMENT.md).
+- [ ] Sustituir plantillas antiguas, validar proxy, HTTPS, redirecciones y dominio de ADR-007. Sin cambios de DNS ni correo sin autorización específica.
+- [ ] Comprobar Auth.js, /admin, cookies, expiración, noindex, permisos y subida autenticada cercana al límite.
+- [ ] Validar inicio, catálogo tras redirección, sedes, imágenes, contacto por sede, robots y sitemap. Revisar logs y recuperación tras reinicio.
+- [ ] Obtener aprobación de lanzamiento independiente.

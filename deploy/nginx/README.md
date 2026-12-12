@@ -1,28 +1,5 @@
-# Notas de deploy — subdominio admin
+# Plantillas Nginx históricas
 
-## 1. También el bloque del dominio principal necesita client_max_body_size
+Los bloques .conf de esta carpeta corresponden al dominio anterior y a un subdominio administrativo descartado. No instalarlos en v1.0. Su adaptación corresponde a la Fase 6 bajo [ADR-006 y ADR-007](../../docs/production/DECISIONS.md).
 
-madererasjt.com/admin sigue existiendo y sirve subidas. Si el server block
-principal no define `client_max_body_size`, Nginx responde 413 antes que la app.
-Agregar dentro del bloque `server_name madererasjt.com;`:
-
-    client_max_body_size 6M;
-
-## 2. SSL
-
-    certbot --nginx -d madererasjt.com -d admin.madererasjt.com
-
-(con los server blocks creados primero). Mantener X-Forwarded-Proto y
-AUTH_TRUST_HOST=true (ya está en .env) para que Auth.js respete el esquema https.
-
-## 3. Variables de entorno
-
-- ADMIN_HOST="admin.madererasjt.com" ya agregado a .env. El middleware lo lee
-  en build-time (inlining en edge), con fallback al mismo valor si faltara.
-- AUTH_URL debe apuntar al sitio público real en producción
-  (https://madererasjt.com), no a http://localhost:3100.
-
-## 4. Verificación en VPS
-
-    curl -H "Host: admin.madererasjt.com" -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/login   # 200
-    curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/catalogo                                    # 200
+La [lista de verificación](../CHECKLIST.md) concentra los requisitos del proxy, TLS y cargas. Mantener Host y X-Forwarded-Proto coherentes con el origen HTTPS aprobado. Verificar el tratamiento de IP y cabeceras de confianza antes de activar Auth.js.

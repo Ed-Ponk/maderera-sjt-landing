@@ -1,0 +1,69 @@
+# Entorno y recuperación de SJT v1
+
+[Decisiones](DECISIONS.md) · [Plan y evidencia](STABILIZATION_PLAN.md) · [Checklist pendiente](../../deploy/CHECKLIST.md)
+
+## Configuración de almacenamiento
+
+La aplicación y el respaldo usan `src/shared/lib/storage.ts`. Prisma 6 lee `DATABASE_URL` en el esquema. El cliente de la aplicación recibe la URL validada de forma explícita. Ejecutar desde la raíz del checkout. Pasar a la aplicación y al cron el mismo entorno de confianza. El script de backup no lee .env automáticamente. No imprimir ni versionar el entorno real.
+
+| Entorno | SJT_ENV | DATABASE_URL | IMAGES_ROOT |
+|---|---|---|---|
+| Local | development | file:./dev.db o file:/ruta/privada/dev.db | Directorio absoluto exclusivo local |
+| Prueba | test | Generada dentro de /tmp/sjt-test-…/test.db | Subdirectorio images de la misma raíz |
+| Producción | production | file:/ruta/persistente/prod.db | Directorio persistente exclusivo de imágenes públicas |
+
+Las rutas son ejemplos. Los nombres dev.db, test.db y prod.db son una salvaguarda técnica de esta fase. Usar rutas Linux normalizadas, sin parámetros URI ni espacios. Prisma resuelve la ruta relativa de desarrollo respecto al directorio del esquema. El cliente y el backup convierten la única variante relativa admitida en `<raíz>/prisma/dev.db`. Las rutas absolutas no dependen del checkout. Si se omite SJT_ENV se considera NODE_ENV en la aplicación, pero el ensayo exige ambos en test. Una ejecución de producción rechaza la URL local. El cambio de configuración no mueve la base existente.
+
+Mantener separadas base, imágenes y copias, fuera del directorio público, sin enlaces. Dedicar usuarios o permisos privados a cada entorno. Referencia de permisos para Linux: directorios 0700, archivos sensibles 0600. El proceso SQLite necesita escribir en el directorio de la base. No cambiar permisos de datos existentes sin autorización. Usar un directorio de imágenes que solo contenga activos publicables.
+
+### Política compartida de rutas
+
+`storagePaths` resuelve las rutas para Prisma, imágenes y respaldo. Ejecutar desde la raíz. En producción, definir `SJT_DATA_ROOT` como directorio absoluto privado, fuera del checkout, y mantener los tres destinos debajo de esa raíz. En desarrollo las rutas absolutas configuradas identifican los destinos permitidos. Pruebas exige rutas exactas bajo la raíz temporal marcada. Rechazar solapamientos, public, alias, parámetros URI, enlaces simbólicos en cualquier componente, enlaces duros de archivos, tipos especiales y auxiliares SQLite enlazados. Utilizar segmentos ASCII con letras, cifras, guion, guion bajo y punto. Los nombres de archivos de imagen no empiezan por punto.
+
+La aplicación permite que falten archivos o directorios de imágenes en desarrollo antes de inicializarlos. Pruebas y producción requieren recursos previamente preparados en ejecución. La generación del cliente no importa las funciones de almacenamiento. El respaldo siempre exige origen existente, no vacío, y directorios existentes. BACKUP_DIR es obligatorio para el respaldo. Compartir su valor con la aplicación para verificar solapamientos también al arrancar. Los comandos Prisma CLI siguen necesitando su propia revisión de destino.
+
+## Ensayo sin datos reales
+
+Con las dependencias locales instaladas, Python 3.10+ con sqlite3, sqlite3 CLI, Node y espacio suficiente en /tmp, ejecutar desde la raíz:
+
+```sh
+python3 scripts/test-environment.py
+```
+
+El ensayo crea un directorio privado nuevo. Copia una lista explícita de fuentes y los formatos necesarios de los paquetes instalados alcanzables desde Prisma, Sharp, tsx y las utilidades del ensayo. Excluye .env, .next, bases y auxiliares, respaldos, imágenes, credenciales reconocibles y enlaces. Comprueba origen, tipo, número de enlaces y cabeceras antes de copiar. El cliente se regenera sin copiar .prisma ni .bin. El entorno se reconstruye con una clave sintética efímera. Se presupone un checkout estable y dependencias instaladas de confianza. Los filtros no detectan secretos arbitrarios incrustados en código ejecutable. No instala paquetes. Verifica la ruta, el esquema y la inexistencia del destino antes del único db push sobre SQLite nueva. Genera el cliente en la copia, escribe un SiteContent sintético y un PNG de 2 × 2, verifica denegaciones, respaldo, restauración en otra ruta y retención. Limpia solo la raíz creada por el ensayo. No inicia el servidor ni usa destinatarios reales.
+
+No sustituir el ensayo por comandos Prisma directos. La CLI lee el esquema y puede tocar la URL configurada sin pasar por las validaciones TypeScript de la aplicación. No usar db:push, migrate reset ni db:seed como pasos de despliegue. Versionar y revisar cualquier evolución futura del esquema sobre una copia aislada antes de solicitar intervención en datos reales.
+
+## Semilla de demostración
+
+Los accesos por yarn db:seed, prisma db seed y tsx prisma/seed.ts convergen en el mismo control antes de crear el cliente. La semilla borra registros y conserva ejemplos ficticios. Solo es admisible para una demostración deliberada, con autorización, en una base desechable ya inicializada, archivo regular sin enlaces dentro de un directorio privado nuevo /tmp/sjt-demo-<id>/demo.db. Requiere SJT_ENV=demo, NODE_ENV=development, DATABASE_URL absoluta de ese archivo, sin SJT_TEST_ROOT y SJT_CONFIRM_SEED=BORRAR_SOLO_DEMO para la invocación. No persistir esa confirmación ni reutilizar un entorno empresarial. El ensayo solo prueba el rechazo.
+
+## Copia y restauración separadas
+
+### Preparación y publicación
+
+1. Configurar un BACKUP_DIR exclusivo, fuera del área pública, privado 0700 y propiedad del usuario del proceso. Mantener sus ancestros bajo control. No usar DB_PATH. Coordinar una ventana sin escrituras de imágenes e inventario. SQLite garantiza su instantánea, pero las imágenes no participan en esa transacción.
+2. Inyectar solo en el proceso de respaldo una clave aleatoria BACKUP_HMAC_KEY de 32 bytes codificados como 64 caracteres hexadecimales. Usar una distinta por entorno y conservar las anteriores en un almacén secreto separado para recuperación. No registrar valores. Sin una clave válida la operación falla. La rotación deja las copias con la clave anterior fuera de la purga. La autenticación no cifra las copias.
+3. Ejecutar `scripts/backup-db.sh --dry-run` para comprobar configuración, permisos de los destinos y quick_check. No crea conjuntos ni comprueba por adelantado cada imagen. Sin argumentos, se adquiere .sjt-lock mediante creación exclusiva de directorio. Otra ejecución falla. Ante una interrupción abrupta, revisar procesos y bloqueo manualmente antes de reanudar. Nunca retirar el bloqueo automáticamente por antigüedad.
+4. Se crea .pending-UUID con permisos privados. Se realizan .backup SQLite, integrity_check y copia exclusiva de imágenes. Solo se inventarían destinos propios. Tras verificar el árbol y manifiesto se escribe COMPLETE, se verifica otra vez y se publica mediante renombrado dentro del mismo volumen a sjt-ENTORNO-UUID. El conjunto publicado vuelve a validarse antes de considerar retención. El renombrado da visibilidad atómica, sin garantía adicional de durabilidad tras cortes eléctricos.
+
+### Manifiesto v2 y retención
+
+- `manifest.json` contiene versión 2, UUID v4, entorno, instante de creación en milisegundos Unix, identidad del directorio y lista ordenada de rutas relativas. Incluye snapshot.db y el árbol images, también directorios vacíos. Cada entrada identifica dispositivo e inodo. Cada archivo incluye tamaño y SHA-256.
+- Los únicos controles permitidos son manifest.json y COMPLETE. Se excluyen del inventario para evitar autorreferencia. COMPLETE contiene el HMAC-SHA-256 hexadecimal de los bytes exactos del manifiesto. Se rechazan controles mayores de 16 MiB. Se verifica autenticidad, propietario, modos 0700 y 0600, tipo e identidad. Se reconstruye el inventario desde disco y se exige igualdad exacta de la representación completa. Nunca se toman destinos de borrado del JSON.
+- BACKUP_RETENTION vale disabled por defecto. Solo habilitar con enabled en Linux con /proc/self/fd, reloj fiable, espacio supervisado y usuario exclusivo. RETENTION_DAYS admite enteros de 1 a 3650, 14 por defecto. Solo tras publicar correctamente se consideran copias del mismo entorno con antigüedad firmada superior al plazo. Se conserva la nueva. Copias anteriores, incompletas, sin firma, modificadas, trasladadas o con elementos desconocidos se preservan. No se firman retroactivamente.
+- Antes de borrar se aísla una copia validada mediante renombrado a .retiring-UUID. Se repite la validación bajo esa ubicación y se comprueban otra vez los controles. Se abren los padres mediante descriptores sin seguir enlaces y se revalidan las identidades y hashes de cada archivo. Solo se desvinculan archivos reconocidos y se retiran directorios vacíos. No hay eliminación recursiva.
+- Una anomalía previa conserva el conjunto. Una interrupción después del traslado conserva el remanente en cuarentena, sin reintentos automáticos. Una eliminación parcial no es reversible. Revisar manualmente .pending-*, .retiring-* y advertencias de stderr aunque la copia nueva termine con código cero. Un error de creación o publicación impide toda retención.
+- El bloqueo solo coordina procesos cooperantes. Existe una ventana entre comprobación y operación de archivo (TOCTOU). No compartir el usuario o los directorios con escritores no confiables. Si no se garantiza ese aislamiento, mantener disabled. Evitar montajes anidados y confirmar semántica de renombrado local antes de producción.
+
+### Recuperación
+
+Elegir una publicación completa, autenticar los bytes del manifiesto con la clave correspondiente, validar versión, entorno, estructura exacta, nombres relativos, tamaños y SHA-256. No restaurar desde .pending-* ni .retiring-*. Restaurar en ubicación privada nueva mediante creación exclusiva, nunca encima de la base activa. Para una copia externa los inodos cambian, por lo que se contrastan hashes y estructura para recuperación y se excluye esa réplica de la retención local. Abrir SQLite restaurada en lectura, exigir integrity_check igual a ok, comprobar registros e imágenes y conservar el origen. El ensayo realiza estas comprobaciones con archivos sintéticos. La recuperación empresarial requiere aprobación y plan de corte.
+
+## Reproducción y artefactos
+
+Entorno observado Linux x64, Node 24.2.0, Yarn Classic 1.22.22, Prisma y cliente 6.19.3, Sharp 0.35.3, sqlite3 CLI 3.50.1. Sharp declara Node >=20.9.0. El lockfile es Yarn v1. Hay dependencias específicas de Linux x64, motores Prisma para OpenSSL y libvips para Sharp. No transferir node_modules de otra plataforma. El respaldo usa Bash, sqlite3, Node y tsx (dependencia de desarrollo que debe estar disponible también para la tarea de respaldo).
+
+**F0-ENV-003 sigue abierto.** Una instalación solo productiva podría omitir tsx y dejar el respaldo sin ejecutor. En Fase 6 decidir entre un entorno operativo separado para respaldos, compilar el script antes de distribuirlo o declarar la dependencia productiva explícita. No se alteraron package.json ni yarn.lock.
+
+Procedimiento propuesto para Fase 1 en un checkout nuevo sin .next ni cachés de TypeScript, una vez autorizado: usar `yarn install --frozen-lockfile`, configurar almacenamiento exclusivo sin datos reales, ejecutar `yarn prisma generate`, comprobar tipos y lint y ejecutar `yarn build`. Para el build de Next con NODE_ENV=production, usar SJT_ENV=production con directorios desechables propios y una prod.db sintética preparada y revisada, jamás la productiva. Verificar antes los requisitos de red de next/font/google. Identificar revisión, plataforma y resultado junto al artefacto .next. No usar el BUILD_ID previo como prueba ni iniciar una compilación antigua.
