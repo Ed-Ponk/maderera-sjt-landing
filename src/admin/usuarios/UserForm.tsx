@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createUsuario, updateUsuario, type UsuarioActionResult } from "./actions";
-import type { UsuarioFormFieldErrors, UsuarioFormValues } from "./schema";
+import type { CreateUsuarioValues, UsuarioFormFieldErrors } from "./schema";
 import { PasswordInput } from "@/admin/ui/PasswordInput";
 import { useModalClose } from "@/admin/ui/Modal";
 
@@ -12,13 +12,7 @@ interface UserFormProps {
   usuarioId?: string;
 }
 
-interface FormState {
-  nombre: string;
-  email: string;
-  rol: "ADMIN" | "VENDEDOR";
-  password: string;
-  activo: boolean;
-}
+type FormState = CreateUsuarioValues;
 
 function buildState(initial?: UserFormProps["initial"]): FormState {
   return {
@@ -77,18 +71,20 @@ export function UserForm({ initial, usuarioId }: UserFormProps) {
     setFieldErrors({});
     setServerMessage(null);
 
-    const payload: UsuarioFormValues = {
+    const payload = {
       nombre: state.nombre.trim(),
       email: state.email.trim(),
-      rol: state.rol,
       password: state.password.trim(),
-      activo: state.activo,
     };
 
     try {
       const result: UsuarioActionResult = usuarioId
-        ? await updateUsuario(usuarioId, payload)
-        : await createUsuario(payload);
+        ? await updateUsuario(usuarioId, {
+            ...payload,
+            ...(state.rol !== initial?.rol ? { rol: state.rol } : {}),
+            ...(state.activo !== initial?.activo ? { activo: state.activo } : {}),
+          })
+        : await createUsuario({ ...payload, rol: state.rol, activo: state.activo });
 
       if (result.ok) {
         if (closeModal) {
@@ -139,7 +135,10 @@ export function UserForm({ initial, usuarioId }: UserFormProps) {
       <Field label="Rol" error={fieldErrors.rol?.[0]}>
         <select
           value={state.rol}
-          onChange={(e) => set("rol", e.target.value as "ADMIN" | "VENDEDOR")}
+          onChange={(e) => {
+            const value = e.target.value;
+            if (value === "ADMIN" || value === "VENDEDOR") set("rol", value);
+          }}
           className={inputCls}
         >
           <option value="VENDEDOR">Vendedor</option>

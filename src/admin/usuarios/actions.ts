@@ -11,7 +11,7 @@ import {
   updateUsuarioSchema,
   type UpdateUsuarioValues,
   type UsuarioFormFieldErrors,
-  type UsuarioFormValues,
+  type CreateUsuarioValues,
 } from "./schema";
 
 export type UsuarioActionResult =
@@ -21,7 +21,7 @@ export type UsuarioActionResult =
 function flattenErrors(error: z.ZodError): UsuarioFormFieldErrors {
   const result: UsuarioFormFieldErrors = {};
   for (const issue of error.issues) {
-    const key = issue.path[0] as keyof UsuarioFormValues;
+    const key = issue.path[0] as keyof CreateUsuarioValues;
     if (!result[key]) result[key] = [];
     result[key]!.push(issue.message);
   }
@@ -64,7 +64,7 @@ async function ensureNotLastActiveAdmin(
 }
 
 export async function createUsuario(
-  input: UsuarioFormValues
+  input: CreateUsuarioValues
 ): Promise<UsuarioActionResult> {
   await authorizeUsuarioEditor();
 
@@ -74,7 +74,7 @@ export async function createUsuario(
   }
 
   try {
-    const usuario = await prisma.usuario.create({
+    await prisma.usuario.create({
       data: {
         nombre: parsed.data.nombre,
         email: parsed.data.email.toLowerCase(),
@@ -114,7 +114,7 @@ export async function updateUsuario(
 
   // Protección: un rol degradado a VENDEDOR o un admin desactivado reduce el
   // número de admins activos; no permitirlo si sería el último.
-  if (parsed.data.rol !== "ADMIN" || parsed.data.activo === false) {
+  if (parsed.data.rol === "VENDEDOR" || parsed.data.activo === false) {
     const blocked = await ensureNotLastActiveAdmin(id);
     if (blocked) return { ok: false, message: blocked };
   }
@@ -125,8 +125,8 @@ export async function updateUsuario(
       data: {
         nombre: parsed.data.nombre,
         email: parsed.data.email.toLowerCase(),
-        rol: parsed.data.rol,
-        activo: parsed.data.activo,
+        ...(parsed.data.rol !== undefined ? { rol: parsed.data.rol } : {}),
+        ...(parsed.data.activo !== undefined ? { activo: parsed.data.activo } : {}),
         ...(parsed.data.password
           ? { passwordHash: await hashPassword(parsed.data.password) }
           : {}),
