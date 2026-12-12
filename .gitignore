@@ -40,3 +40,12 @@ skills-lock.json
 
 # caches de compilación
 tsconfig.tsbuildinfo
+# Configuración y ficheros auxiliares locales de SQLite
+.env.*
+!.env.example
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-*

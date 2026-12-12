@@ -1,8 +1,10 @@
 import { PrismaClient, TipoProducto, EstadoDisponibilidad, Rol } from "@prisma/client";
 import { formatTipoMadera } from "../src/shared/lib/utils";
 import { hashPassword } from "../src/admin/auth/password";
+import { demoDatabaseUrl } from "../src/shared/lib/storage";
 
-const prisma = new PrismaClient();
+// El mismo control cubre Yarn, Prisma CLI y la ejecución directa con tsx.
+const prisma = new PrismaClient({ datasourceUrl: demoDatabaseUrl() });
 
 async function main() {
   console.log("Limpiando base de datos...");
@@ -315,8 +317,8 @@ async function main() {
 }
 
 main()
-  .catch((e) => {
-    console.error("Error en seed:", e);
+  .catch(() => {
+    console.error("Error en la carga de demostración");
     process.exit(1);
   })
   .finally(async () => {

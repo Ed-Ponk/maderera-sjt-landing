@@ -2,10 +2,9 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import sharp from "sharp";
+import { checkLocal, imagesRoot } from "../../shared/lib/storage";
 
-export const IMAGES_ROOT = resolve(
-  process.env.IMAGES_ROOT ?? "/var/lib/maderera-sjt/images"
-);
+export const IMAGES_ROOT = imagesRoot();
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
@@ -15,10 +14,15 @@ export type ImageTarget = (typeof IMAGE_TARGETS)[number];
 export const SUPPORTED_FORMATS = ["jpeg", "png", "webp"] as const;
 
 export function resolveWithinImages(...segments: string[]): string | null {
-  if (segments.some((s) => s.includes("\0"))) return null;
+  if (segments.some(s => !/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(s))) return null;
   const candidate = resolve(IMAGES_ROOT, ...segments);
   if (!candidate.startsWith(IMAGES_ROOT + "/")) return null;
-  return candidate;
+  try {
+    checkLocal(candidate, segments.length === 1 && IMAGE_TARGETS.some(t => t === segments[0]), true);
+    return candidate;
+  } catch {
+    return null;
+  }
 }
 
 export function mimeForPath(filePath: string): string {
@@ -63,7 +67,8 @@ export async function processAndSaveImage(
   await mkdir(dir, { recursive: true });
 
   const filename = `${Date.now()}-${randomUUID()}.webp`;
-  await writeFile(resolve(dir, filename), outBuffer);
+  checkLocal(dir, true);
+  await writeFile(resolve(dir, filename), outBuffer, { flag: "wx" });
 
   return `/uploads/${target}/${filename}`;
 }
