@@ -1,0 +1,39 @@
+# Decisiones aprobadas para SJT v1.0
+
+[Alcance](SCOPE_V1.md) · [Trazabilidad y pruebas](STABILIZATION_PLAN.md)
+
+Todas las decisiones tienen estado **aprobado**. Su implementación y validación se registran por separado. Solo el responsable puede autorizar un cambio.
+
+## ADR-001 — Cotizador suspendido
+
+Una configuración centralizada debe dejar el cotizador, carrito y Ticket de Corte desactivados por defecto. Ninguna superficie pública puede iniciar el carrito en ese estado. Sustituir las acciones por consultas comerciales directas. Conservar componentes, stores, datos persistidos y posibilidad de reactivación. Reactivar en producción exige autorización posterior y resolución de los defectos funcionales.
+
+## ADR-002 — WhatsApp por sede
+
+Cada sede operativa tendrá un WhatsApp oficial administrable desde el panel. Centralizar la fuente, normalizar y validar en servidor, sin números duplicados en componentes, destinos fijos ni contactos ficticios. El mensaje debe incluir sede y producto cuando corresponda, sin depender del carrito. Nunca redirigir silenciosamente a otra sede. Evaluar un selector cuando falte selección. Evaluar Sede y Contacto antes de plantear cambios en Prisma.
+
+## ADR-003 — Tres sedes operativas
+
+Talara, Paita y Chiclayo están operativas. Revisar datos iniciales, estado, navegación, catálogo, disponibilidad, textos, metadata, datos estructurados y sitemap. Mantener la posibilidad de próximas aperturas para otras sedes. Una sede abierta no acredita disponibilidad de ningún producto concreto. No inventar información comercial.
+
+## ADR-004 — Permisos
+
+ADMIN y VENDEDOR pueden crear y editar productos. Solo ADMIN puede eliminarlos. Exigir autorización en servidor y cubrir Server Actions, rutas normales e interceptadas, operaciones directas, modales, formularios e interfaz. Conservar las demás restricciones salvo correcciones justificadas de seguridad. Sin roles nuevos ni segmentación de usuarios por sede.
+
+## ADR-005 — SQLite
+
+Una instancia de aplicación con SQLite persistente y DATABASE_URL efectiva. Separar desarrollo, pruebas y producción. Proteger contra inicialización destructiva, controlar evolución del esquema, respaldar datos e imágenes y comprobar restauración. Verificar compatibilidad del hosting antes del despliegue. Sin migración a PostgreSQL.
+
+## ADR-006 — Administración en el dominio principal
+
+Panel en https://madererasanjudastadeo.com/admin e ingreso en https://madererasanjudastadeo.com/admin/login. Sin subdominio administrativo. Revisar Auth.js, middleware, cookies, redirecciones y ADMIN_HOST. Exigir autenticación, autorización y exclusión de indexación.
+
+## ADR-007 — Dominio canónico
+
+https://madererasanjudastadeo.com es el origen canónico. Alinear NEXT_PUBLIC_SITE_URL, autenticación, metadata, canonical, Open Graph, sitemap, robots, datos estructurados, documentación, plantillas, redirecciones y referencias anteriores. DNS y registros de correo requieren autorización explícita independiente.
+
+## Evaluación técnica preliminar de ADR-002
+
+En `prisma/schema.prisma:40-55`, Sede tiene slug, estado y un teléfono obligatorio. En las líneas 138–147, Contacto contiene WhatsApp y estado, sin relación con Sede. El panel ya edita sedes. Si el teléfono publicado de cada sede es también su WhatsApp oficial, el modelo Sede puede representar el destino sin migración, previa validación en servidor. Contacto por sí solo no permite asignar inequívocamente un destinatario a una sede.
+
+**Recomendación condicionada.** Confirmar esa equivalencia antes de reutilizar el campo. Si son canales distintos, presentar alternativas antes de tocar el esquema. Evitar asociaciones por nombre, orden o coincidencia accidental. Evaluar selección explícita antes de abrir WhatsApp y mostrar indisponibilidad si falta un número aprobado. No se decidió una migración ni se asignaron números.

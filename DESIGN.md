@@ -1,6 +1,6 @@
 ---
 name: Maderera San Judas Tadeo
-description: La web como aserradero — especificaciones dimensionadas, stock por sede y cotización como ticket de corte.
+description: La web como aserradero — especificaciones dimensionadas, stock por sede y consulta directa por WhatsApp.
 colors:
   charcoal-ink: "#26261f"
   sawdust-cream: "#f4ead6"
@@ -79,7 +79,7 @@ components:
 
 **Creative North Star: "El Aserradero"**
 
-La web es un aserradero en pleno corte, visto en la luz cálida de un patio soleado del norte peruano: no industrial-frío, sino taller de confianza. El catálogo se presenta como el despiece de la troza — cada producto dimensionado con sus medidas reales en milímetros — y la cotización se resuelve como un ticket de corte que se envía por WhatsApp. El acero carbón es la tinta; el naranja de seguridad, el acento comprometido; el aserrín, el papel. Nada está "decorado": cada sello, placa y cota cumple una función del mundo (estado de stock, identificación, medida).
+La web es un aserradero en pleno corte, visto en la luz cálida de un patio soleado del norte peruano: no industrial-frío, sino taller de confianza. El catálogo se presenta como el despiece de la troza — cada producto dimensionado con sus medidas reales en milímetros — y la consulta se dirige por WhatsApp a la sede seleccionada. El acero carbón es la tinta; el naranja de seguridad, el acento comprometido; el aserrín, el papel. Nada está "decorado": cada sello, placa y cota cumple una función del mundo (estado de stock, identificación, medida).
 
 El mundo se lee luminoso: superficies crema aserrín, titulares condensados y estarcidos, sellos rectangulares rotados un grado, una cinta de medición SVG como firma. Los bordes son duros y los ángulos casi rectos, pero la sombra es suave y ambiental — el patrón es de placa estampada, no de neobrutalismo.
 
@@ -102,7 +102,7 @@ Paleta de patio aserradero: aserrín crema como papel, acero carbón como tinta,
 - **Dark Bark** (#453928): bordes divisorios dentro de secciones oscuras.
 
 ### Secondary
-- **Safety Orange** (#e05e16): el acento comprometido. Rellena CTA "Cotizar ahora", sellos de stock DISPONIBLE/Operativa y placas de acción. Siempre con **On-Orange Ink** (#2a1603, 4.8:1).
+- **Safety Orange** (#e05e16): el acento comprometido. Rellena CTA "Consultar por WhatsApp", sellos de stock DISPONIBLE/Operativa y placas de acción. Siempre con **On-Orange Ink** (#2a1603, 4.8:1).
 - **Signage Orange** (#ff9a4d): variante luminosa para texto/iconos sobre superficies carbón (headers estarcidos del footer, 7.2:1).
 - **Burnt Signage** (#9a3500): variante profunda para texto/iconos naranja sobre crema (5.6:1).
 - **Secondary Container** (#ffc08a): reservada para contenedores del acento; hoy sin uso activo.
@@ -146,7 +146,7 @@ Paleta de patio aserradero: aserrín crema como papel, acero carbón como tinta,
 
 Contenedor central máximo de 1280px (`max-w-container-max`) con gutter de 24px. Sistema de grilla de 12 columnas a partir de lg; en mobile, todo apila en una columna. Ritmo vertical por secciones: padding 80px en desktop (py-20/28) con separación de 48px entre bloque y bloque.
 
-El hero es un split 6/6: copia a la izquierda (columna de ~576px), imagen a la derecha con sello y cinta de medición al pie. El header es sticky (z-40) sobre Parchment con borde inferior de 2px. El carrito de cotización se presenta como drawer "Ticket de Corte".
+El hero es un split 6/6: copia a la izquierda (columna de ~576px), imagen a la derecha con sello y cinta de medición al pie. El header es sticky (z-40) sobre Parchment con borde inferior de 2px. El diseño del carrito "Ticket de Corte" queda reservado para una reactivación autorizada según [ADR-001](docs/production/DECISIONS.md).
 
 ## Elevation & Depth
 
@@ -170,7 +170,7 @@ Lenguaje de formas casi recto: esquinas de 0.125rem por defecto (radio mínimo),
 
 ### Buttons / CTAs
 El CTA es una "orden de corte" estarcida: rectángulo duro, display uppercase.
-- **Primary (DISPONIBLE / Cotizar ahora):** relleno Safety Orange, texto On-Orange Ink, padding 16px 32px, sombra plate, hover brightness-95.
+- **Primary (DISPONIBLE / Consultar por WhatsApp):** relleno Safety Orange, texto On-Orange Ink, padding 16px 32px, sombra plate, hover brightness-95.
 - **Outline (A PEDIDO / Consultar disponibilidad):** borde 2px Charcoal Ink, texto Charcoal Ink; hover relleno carbón con texto crema.
 - **Dashed (PRÓXIMAMENTE):** borde dashed Wood Bark, texto Wood Bark; expresa estado futuro.
 
@@ -184,7 +184,7 @@ Tarjetas de producto y categoría sobre Parchment, borde 2px Outline Pale, sombr
 Inputs rectangulares con borde 2px Outline Sand, fondo Parchment; focus en Safety Orange. Radios y selects de filtro mantienen el mismo borde duro.
 
 ### Navigation
-Header sticky sobre Parchment; links display uppercase con underline de 3px Safety Orange en estado activo. El menú colapsa las categorías en un único acceso "Productos" (catálogo); el filtro de sede vive en el catálogo y en la ficha de producto, no en el header. En mobile, menú hamburguesa con lista apilada y separadores de 2px; el carrito vive en el header.
+Header sticky sobre Parchment; links display uppercase con underline de 3px Safety Orange en estado activo. El menú colapsa las categorías en un único acceso "Productos" (catálogo); el filtro de sede vive en el catálogo y en la ficha de producto, no en el header. En mobile, menú hamburguesa con lista apilada y separadores de 2px.
 
 ### MeasureTape (signature component)
 SVG regla industrial con ticks numerados y bloque estarcido "DESPIECE <label>": firma del mundo. Aparece en el hero bajo el tablón, al pie de la ficha técnica del producto y en nosotros. Solo se usa con un dato real (label del producto dimensionado).
