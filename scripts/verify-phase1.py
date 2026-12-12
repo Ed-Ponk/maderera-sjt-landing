@@ -54,7 +54,7 @@ def initialize(app, root, env):
 def users(app, root, env):
     initialize(app, root, env)
     run(["node", "--import", "tsx",
-         "--test", "--test-isolation=none", "tests/usuarios.test.ts"], app, env)
+         "--test", "--test-isolation=none", "tests/usuarios.test.ts", "tests/commercial.test.ts"], app, env)
 
 
 def copy_sources(app):
@@ -65,6 +65,11 @@ def copy_sources(app):
               "prisma/seed.ts", "next-env.d.ts", "next.config.ts", "postcss.config.mjs",
               "tailwind.config.ts", "eslint.config.mjs", "scripts/backup.ts",
               "tests/usuarios.test.ts", "tests/fixtures.mjs", "scripts/verify-phase1.py"]
+    # Fuentes nuevas revisadas, todavía sin commit en Fase 2.
+    files = sorted(set(files + [
+        "tests/cart-browser.mjs", "tests/commercial.test.ts", "src/cotizacion/components/CartAction.tsx",
+        "src/shared/components/Commercial.tsx", "src/shared/lib/commercial.ts",
+    ]))
     for name in files:
         source = PROJECT / name
         if not source.is_file() or source.resolve() != source or source.stat().st_nlink != 1:
@@ -80,10 +85,17 @@ class PageText(HTMLParser):
         super().__init__()
         self.skip = 0
         self.parts = []
+        self.links = []
+        self.labels = []
 
     excluded = {"head", "script", "style", "template", "noscript"}
 
     def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if not self.skip and tag == "a":
+            self.links.append(values.get("href") or "")
+        if not self.skip and tag == "button":
+            self.labels.append(values.get("aria-label"))
         if tag in self.excluded:
             self.skip += 1
 
@@ -123,6 +135,7 @@ def http_tests(app, port, env):
             ("/admin/productos", 307, "/admin/login", None),
             ("/admin/login", 200, None, "Panel"),
         ]
+        enabled = env["QUOTATIONS_ENABLED"] == "true"
         failures = []
         for path, code, target, marker in routes:
             conn = HTTPConnection("127.0.0.1", port, timeout=20)
@@ -142,6 +155,14 @@ def http_tests(app, port, env):
                 if response.status != code or (marker and marker not in content) or error_page:
                     print(content[:250], flush=True)
                     raise RuntimeError("Estado o contenido incorrecto en " + path)
+                if code == 200 and not path.startswith("/admin"):
+                    if ("Ver carrito de cotización" in page.labels) != enabled:
+                        raise RuntimeError("Carrito inesperado en " + path)
+                    if path in ("/", "/catalogo/maderas-en-tablones", "/producto/sjt-test"):
+                        if ("Cotizar producto disponible" in page.labels) != enabled:
+                            raise RuntimeError("CTA inesperado en " + path)
+                        if not enabled and "Cotiza " in body:
+                            raise RuntimeError("Metadata de cotización activa")
                 if target and (location.path != target or location.netloc not in
                                ("", "localhost:" + str(port), "127.0.0.1:" + str(port))):
                     raise RuntimeError("Redirección incorrecta en " + path)
@@ -151,8 +172,30 @@ def http_tests(app, port, env):
                 failures.append(str(error))
             finally:
                 conn.close()
+        # Dynamic product page with explicit branch, independent of the default.
+        if not enabled:
+            for slug in ("sjt-test", "sin-canal"):
+                conn = HTTPConnection("127.0.0.1", port, timeout=20)
+                try:
+                    conn.request("GET", "/producto/sjt-test?sede=" + slug)
+                    response = conn.getresponse()
+                    page = PageText()
+                    page.feed(response.read().decode())
+                    page.close()
+                    links = [urlsplit(h) for h in page.links if h.startswith("https://wa.me/")]
+                    if response.status != 200 or bool(links) != (slug == "sjt-test"):
+                        raise RuntimeError("Enlace comercial inesperado")
+                    if links and (any(link.path != "/51900000001" for link in links) or
+                                  not any("SJT sintético" in msg and "Sede sintética" in msg
+                                          for link in links for msg in parse_qs(link.query).get("text", []))):
+                        raise RuntimeError("Destinatario o mensaje incorrecto")
+                    print("Contacto verificado", slug, flush=True)
+                finally:
+                    conn.close()
         if failures:
             raise RuntimeError(", ".join(failures))
+        if os.environ.get("SJT_CHROMIUM"):
+            run(["node", "tests/cart-browser.mjs", os.environ["SJT_CHROMIUM"]], app, env)
     finally:
         if server.poll() is None:
             os.killpg(server.pid, signal.SIGTERM)
@@ -164,7 +207,8 @@ def http_tests(app, port, env):
         print("Servidor temporal detenido", flush=True)
 
 
-def smoke(root, env):
+def smoke(root, env, flag):
+    env.update(QUOTATIONS_ENABLED=flag, SJT_BRANCH_CONTACTS='[["test-branch","test-contact"]]')
     app = root / "app"
     app.mkdir()
     copy_sources(app)
@@ -198,12 +242,13 @@ def smoke(root, env):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--quotations", choices=["true", "false"], default="false")
     args = parser.parse_args()
     os.umask(0o077)
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="sjt-test-") as work:
         root = Path(work)
         env = isolated(root)
         if args.smoke:
-            smoke(root, env)
+            smoke(root, env, args.quotations)
         else:
             users(PROJECT, root, env)

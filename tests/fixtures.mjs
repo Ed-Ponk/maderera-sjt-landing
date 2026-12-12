@@ -12,7 +12,13 @@ try {
       .png().toFile("public" + logo + suffix + ".png");
   }
   const sede = await prisma.sede.create({
-    data: { nombre: "Sede sintética", slug: "sjt-test", direccion: "Solo pruebas", telefono: "" },
+    data: { id: "test-branch", nombre: "Sede sintética", slug: "sjt-test", direccion: "Solo pruebas", telefono: "" },
+  });
+  await prisma.contacto.create({
+    data: { id: "test-contact", nombre: "Contacto sintético", whatsapp: "900 000 001" },
+  });
+  await prisma.sede.create({
+    data: { nombre: "Sin canal", slug: "sin-canal", direccion: "Solo pruebas", telefono: "900000002", orden: 10 },
   });
   await prisma.producto.create({
     data: {
