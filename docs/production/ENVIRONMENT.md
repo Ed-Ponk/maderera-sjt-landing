@@ -67,3 +67,35 @@ Entorno observado Linux x64, Node 24.2.0, Yarn Classic 1.22.22, Prisma y cliente
 **F0-ENV-003 sigue abierto.** Una instalación solo productiva podría omitir tsx y dejar el respaldo sin ejecutor. En Fase 6 decidir entre un entorno operativo separado para respaldos, compilar el script antes de distribuirlo o declarar la dependencia productiva explícita. No se alteraron package.json ni yarn.lock.
 
 Procedimiento propuesto para Fase 1 en un checkout nuevo sin .next ni cachés de TypeScript, una vez autorizado: usar `yarn install --frozen-lockfile`, configurar almacenamiento exclusivo sin datos reales, ejecutar `yarn prisma generate`, comprobar tipos y lint y ejecutar `yarn build`. Para el build de Next con NODE_ENV=production, usar SJT_ENV=production con directorios desechables propios y una prod.db sintética preparada y revisada, jamás la productiva. Verificar antes los requisitos de red de next/font/google. Identificar revisión, plataforma y resultado junto al artefacto .next. No usar el BUILD_ID previo como prueba ni iniciar una compilación antigua.
+
+## Fase 1 · Reproducción técnica
+
+Comprobado en Linux x64 (Debian, motores Prisma OpenSSL 3), Node 24.2.0, Yarn Classic 1.22.22, Next 15.5.23, React 19.2.8, TypeScript 5.9.3, ESLint 9.39.5, Prisma 6.19.3, Zod 4.4.3, Sharp 0.35.3 y tsx 4.23.12. El [calendario oficial de Node.js](https://github.com/nodejs/Release/blob/main/schedule.json) sitúa la línea 24 en mantenimiento hasta el 30 de abril de 2028. Evaluar un parche mantenido de esa línea en el hosting. No se certifica la seguridad del parche local ni se ha cambiado el runtime. Se aplaza fijar engines o .nvmrc hasta comprobar el proveedor.
+
+Sharp exige Node >=20.9.0 y ESLint admite ^18.18, ^20.9 o >=21.1. Esos límites declarados no certifican el mínimo del conjunto. Para reproducir las pruebas usar el runtime comprobado, incluido el soporte de node:test y --test-isolation=none. Yarn mantiene una resolución previa de Sharp 0.35.3 fuera del rango ^0.34.3 solicitado por Next. Comprobar también los binarios nativos de Sharp, libvips, esbuild y Prisma si cambia la plataforma. La distribución de tsx para respaldos sigue pendiente de Fase 6.
+
+### Procedimiento de verificación
+
+Usar un worktree limpio sin .env, artefactos anteriores ni datos empresariales. Desde la raíz, con caché completa de Yarn Classic y motores de Prisma disponibles:
+
+```sh
+PRISMA_SKIP_POSTINSTALL_GENERATE=1 yarn install --frozen-lockfile --offline --non-interactive
+```
+
+Generar el cliente en ese worktree con `yarn prisma generate` y DATABASE_URL dirigida a una ruta SQLite temporal nueva. Para operar sin el servicio de binarios de Prisma se pueden indicar PRISMA_QUERY_ENGINE_LIBRARY y PRISMA_SCHEMA_ENGINE_BINARY con las rutas absolutas de los motores correspondientes a la plataforma instalados en node_modules/@prisma/engines. No iniciar una semilla ni inicializar la base local. Continuar con:
+
+```sh
+yarn tsc --noEmit --incremental false
+yarn lint
+yarn test
+python3 scripts/test-environment.py
+python3 scripts/verify-phase1.py --smoke
+```
+
+- `yarn lint` ejecuta ESLint 9 con FlatCompat de @eslint/eslintrc disponible en el árbol de ESLint bloqueado por Yarn Classic. Aplica next/core-web-vitals y next/typescript, incluidos scripts y pruebas. Las advertencias se conservan.
+- `yarn test` usa Python para crear un entorno privado marcado y Node con tsx para las pruebas. Solo inicializa una ruta test.db inexistente, en un directorio temporal. La suite sustituye la lectura de sesión y la invalidación de caché durante ese proceso. Se prueban las acciones, la autorización sobre el usuario de SQLite, el hash y la persistencia reales. No cubre el login completo de Auth.js.
+- El ensayo de Fase 0 sigue independiente e intacto. Prisma puede verificar o descargar sus motores durante la generación. El modo offline de Yarn no impide peticiones de las herramientas ejecutadas por los paquetes.
+- El ensayo --smoke copia exclusivamente fuentes de src registradas en Git y una lista de configuraciones y pruebas. Si se añaden nuevas fuentes a src, revisar la lista antes del ensayo. Se requiere caché de Yarn en YARN_CACHE_FOLDER o en ~/.cache/yarn. Usa una instalación nueva con lockfile congelado y genera logotipos, sede, categoría y producto sintéticos. El build de Next puede requerir acceso a Google Fonts. No se simulan las fuentes.
+- Antes de compilar, la base sintética ya desconectada se renombra a prod.db dentro de una SJT_DATA_ROOT privada temporal, hermana del checkout de ensayo. Se ajustan IMAGES_ROOT, BACKUP_DIR, SJT_ENV y NODE_ENV para producción simulada sin cambiar storagePaths. Se usa una clave de sesión efímera, URLs loopback y un host administrativo reservado .invalid. Nunca se copia .env, public, .next ni una base existente.
+- Solo si yarn build termina con éxito se ejecuta yarn start en 127.0.0.1 con puerto temporal. Se comprueban diez respuestas HTTP, incluidas redirecciones y destinos de retorno. Se detiene el grupo del servidor en finally y al salir se limpia solo el entorno temporal creado. No es una prueba de navegador ni de hosting.
+- El ensayo busca texto en el HTML de respuestas 200 excluyendo cabecera, scripts, estilos, plantillas y noscript. Comprueba la ausencia de la envoltura de error en esos 200. En redirecciones 307 de App Router la envoltura también puede aparecer, por lo que se verifica Location, el retorno administrativo y el contenido de las páginas de destino. Quedan fuera la visibilidad por CSS, la hidratación y la interacción en navegador.

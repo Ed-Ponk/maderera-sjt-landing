@@ -54,3 +54,40 @@ El primer ensayo solo protegía un directorio ajeno junto a la copia. La revisi�
 **Evidencia de la revisión correctiva.** El ensayo integral con Python terminó en 0. Incluye validate y generate en aislamiento, inserción sintética, comprobación independiente de HMAC y hashes, restauración de SQLite e imagen, conservación del origen y limpieza de recursos propios. Se probó la retención habilitada y deshabilitada, vencimiento, fallos previos a publicación, cambios entre comprobaciones, dos procesos reales y fallo de eliminación parcial. Se contrastó el estado efectivo de 20 conjuntos que debían preservarse, incluidos archivos y directorios extra, controles antiguos o dañados, rutas inválidas, permisos, enlaces y archivos especiales. El reloj y los fallos se simulan exclusivamente dentro del ensayo. No hay interruptores de prueba en el procedimiento operativo.
 
 Los primeros ajustes al filtro de dependencias excluyeron módulos necesarios de effect y Prisma. Se corrigió la lista y se regeneró el cliente. El primer intento de lanzar el competidor desde Node falló con EPERM. El ensayo coordina ambos procesos desde Python y comprueba la causa del rechazo. Se mantuvieron los cuatro errores de tipos conocidos de QA-001. Los límites y el procedimiento de recuperación se describen en [ENVIRONMENT.md](ENVIRONMENT.md). El cierre local no autoriza iniciar otra fase ni desplegar.
+
+## Fase 1 · Integridad técnica
+
+Base f9e4a76956d74c8ca083b3e3b36f0b555993d0d2, rama estabilizacion/fase-1-integridad en worktree independiente. Sin cambios de alcance comercial. [Reproducción](ENVIRONMENT.md).
+
+| Hallazgo | Evidencia local |
+|---|---|
+| QA-001 | El esquema de alta omitía rol y Zod lo descartaba. Los contratos exigen ADMIN o VENDEDOR en creación y omiten modificaciones implícitas de rol y activo al editar. Se reprodujeron los cuatro errores y tsc --noEmit --incremental false pasó de 2 a 0 |
+| QA-002 | La configuración plana reemplaza el script interactivo. Tras corregir la advertencia del archivo de configuración y la variable innecesaria del alta, quedan 9 advertencias previas y 2 errores de react/no-unescaped-entities en QuotationCart.tsx:99. Pendiente de autorización para escapar las dos comillas sin alterar la interfaz. yarn lint devuelve 1 |
+| QA-003 | yarn test terminó en 0 con 5 pruebas de contratos y 5 de integración. Incluye persistencia de ambos roles, edición, contraseña, controles del último administrador y rechazo a sesiones anónimas, inactivas y de vendedor. No equivale a validar todo el panel |
+| Regresión T0 | python3 scripts/test-environment.py terminó en 0 tras habilitar la verificación de motores de Prisma. Sin cambios en el ensayo de Fase 0 ni las políticas de almacenamiento, retención y recuperación |
+| DEP-007 | Instalación nueva desde caché con yarn install --offline --frozen-lockfile --non-interactive en Linux x64. Sin cambios de versiones o lockfile. La descarga inicial de todas las dependencias desde un entorno sin caché y el hosting no se verificaron |
+| QA-004 | El ensayo aislado llegó a compilar los módulos y falló al validar las dos comillas JSX. yarn build devolvió 1. No se ejecutaron yarn start ni los smoke tests HTTP |
+
+El sandbox bloqueó inicialmente la comprobación de esbuild con EPERM y Prisma falló por DNS al verificar un motor. Se repitieron con autorización. La primera estrategia de sustitución de módulos de Node interfería con el alias @/ en tsx. Se reemplazó por sustituciones limitadas al proceso de prueba. Durante el build se observaron advertencias de jose sobre CompressionStream y DecompressionStream en Edge, de Prisma sobre package.json#prisma y de Yarn sobre la resolución de Sharp. Revisar compatibilidad antes del lanzamiento.
+
+### Continuación autorizada · 12 de diciembre de 2026
+
+El registro anterior corresponde al primer intento. PASS técnico local sobre f9e4a76 con los cambios de Fase 1 pendientes de commit. Cierre definitivo y Fase 2 pendientes de autorización.
+
+- QA-002. Único cambio en QuotationCart.tsx, línea 99, dos comillas escapadas como entidades HTML. Comparación byte a byte contra la sustitución prevista sobre HEAD satisfactoria. TypeScript y ESLint salieron con 0, quedan nueve advertencias sin errores.
+- QA-001 y QA-003. yarn test devolvió 0 con 10/10. El ensayo de Fase 0 devolvió 0, incluida recuperación sintética.
+- QA-004. Dos builds aislados completados, 14/14 páginas estáticas en el último. El primer ensayo HTTP salió con 1 al interpretar la envoltura interna de redirect() como error en /catalogo y /sedes. Se corrigió la aserción del ensayo. La repetición completa de verify-phase1.py --smoke salió con 0. Servidor local iniciado y detenido.
+- DEP-007. Reproducción local con caché y lockfile congelado verificada. Pendientes instalación desde caché vacía y compatibilidad productiva. Persisten las advertencias de plataforma anteriores.
+
+| Ruta | HTTP esperado y obtenido | Comprobación |
+|---|---|---|
+| / | 200 | SJT sintético |
+| /catalogo | 307 | /catalogo/maderas-en-tablones |
+| /catalogo/maderas-en-tablones | 200 | SJT sintético |
+| /producto/sjt-test | 200 | SJT sintético |
+| /sedes | 307 | /sedes/sjt-test |
+| /sedes/sjt-test | 200 | Sede sintética |
+| /ruta-inexistente-sjt | 404 | Ruta ausente |
+| /admin | 307 | /admin/login con callbackUrl=/admin |
+| /admin/productos | 307 | /admin/login con callbackUrl=/admin/productos |
+| /admin/login | 200 | Panel |
