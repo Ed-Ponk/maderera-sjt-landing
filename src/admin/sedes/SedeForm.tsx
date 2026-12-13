@@ -8,6 +8,7 @@ import { ImageUploader } from "@/admin/productos/ImageUploader";
 import { useModalClose } from "@/admin/ui/Modal";
 
 interface SedeFormProps {
+  contacts: { id: string; nombre: string; whatsapp: string; activo: boolean }[];
   initial?: SedeFormValues;
   sedeId?: string;
 }
@@ -16,6 +17,8 @@ interface FormState {
   nombre: string;
   direccion: string;
   telefono: string;
+  horario: string;
+  contactoId: string;
   esProximamente: boolean;
   activa: boolean;
   imagenes: string[];
@@ -25,6 +28,8 @@ function buildState(initial?: SedeFormValues): FormState {
   return {
     nombre: initial?.nombre ?? "",
     direccion: initial?.direccion ?? "",
+    horario: initial?.horario ?? "",
+    contactoId: initial?.contactoId ?? "",
     telefono: initial?.telefono ?? "",
     esProximamente: initial?.esProximamente ?? false,
     activa: initial?.activa ?? true,
@@ -55,7 +60,7 @@ function Field({
 const inputCls =
   "border-2 border-outline-variant bg-surface-container-lowest px-3 py-2 font-sans text-sm focus:border-secondary outline-none";
 
-export function SedeForm({ initial, sedeId }: SedeFormProps) {
+export function SedeForm({ contacts, initial, sedeId }: SedeFormProps) {
   const router = useRouter();
   const closeModal = useModalClose();
   const [state, setState] = useState<FormState>(() => buildState(initial));
@@ -77,6 +82,8 @@ export function SedeForm({ initial, sedeId }: SedeFormProps) {
       ...state,
       nombre: state.nombre.trim(),
       direccion: state.direccion.trim(),
+      contactoId: state.contactoId || null,
+      horario: state.horario.trim() || null,
       telefono: state.telefono.trim(),
     };
 
@@ -129,12 +136,22 @@ export function SedeForm({ initial, sedeId }: SedeFormProps) {
         />
       </Field>
 
-      <Field label="Teléfono" error={fieldErrors.telefono?.[0]}>
+      <Field label="Contacto de WhatsApp" error={fieldErrors.contactoId?.[0]}>
+        <select className={inputCls} value={state.contactoId} onChange={e => set("contactoId", e.target.value)}>
+          <option value="">Sin contacto asignado</option>
+          {contacts.map(c => <option key={c.id} value={c.id}>
+            {c.nombre} · {c.whatsapp}{c.activo ? "" : " (inactivo)"}
+          </option>)}
+        </select>
+      </Field>
+      <Field label="Horario de atención (America/Lima)" error={fieldErrors.horario?.[0]}>
+        <textarea className={inputCls} value={state.horario} maxLength={400}
+          onChange={e => set("horario", e.target.value)} />
+      </Field>
+      <Field label="Teléfono para llamadas (opcional)" error={fieldErrors.telefono?.[0]}>
         <input
-          required
           value={state.telefono}
           onChange={(e) => set("telefono", e.target.value)}
-          placeholder="Ej: +51 933 332 094"
           className={inputCls}
         />
       </Field>

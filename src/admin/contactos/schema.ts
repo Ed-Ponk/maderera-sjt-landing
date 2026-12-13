@@ -1,3 +1,4 @@
+import { normalizeMobile } from "@/shared/lib/commercial";
 import { z } from "zod";
 
 const emptyToNull = (v: unknown) =>
@@ -5,13 +6,12 @@ const emptyToNull = (v: unknown) =>
 
 export const contactoFormSchema = z.object({
   nombre: z.string().trim().min(2, "El nombre es requerido"),
-  whatsapp: z
-    .string()
-    .trim()
-    .regex(
-      /^\+?[\d\s\-()]{7,20}$/,
-      "Ingresa un número válido con código de país (ej: +51 933 332 094)"
-    ),
+  whatsapp: z.string().transform((raw, ctx) => {
+    const number = normalizeMobile(raw);
+    if (number) return number;
+    ctx.addIssue({ code: "custom", message: "Ingresa un móvil peruano válido." });
+    return z.NEVER;
+  }),
   cargo: z.preprocess(emptyToNull, z.string().trim().nullable()).optional().nullable(),
   activo: z.boolean().default(true),
 });

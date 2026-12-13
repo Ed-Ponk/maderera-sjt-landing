@@ -12,7 +12,7 @@ import { ImageUploader } from "./ImageUploader";
 import { useModalClose } from "@/admin/ui/Modal";
 
 type TipoProducto = ProductoFormValues["tipoProducto"];
-type Estado = "DISPONIBLE" | "A_PEDIDO" | "NO_DISPONIBLE";
+type Estado = ProductoFormValues["estadosPorSede"][string];
 
 interface ProductFormProps {
   categorias: { id: string; nombre: string }[];
@@ -55,7 +55,7 @@ function buildState(
     (initial?.estadosPorSede ?? {}) as Record<string, Estado>;
   const estadosPorSede: Record<string, Estado> = {};
   for (const sede of sedes) {
-    estadosPorSede[sede.slug] = estadosIniciales[sede.slug] ?? "NO_DISPONIBLE";
+    estadosPorSede[sede.id] = estadosIniciales[sede.id] ?? "SIN_REGISTRO";
   }
   return {
     nombre: initial?.nombre ?? "",
@@ -214,7 +214,7 @@ export function ProductForm({
 
       <div className="flex flex-wrap items-center gap-6">
         <Field label="Tipo de producto">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {(["MADERA_TABLON", "TABLERO_PROCESADO", "ACABADO"] as TipoProducto[]).map(
               (t) => (
                 <button
@@ -348,15 +348,15 @@ export function ProductForm({
               {sede.nombre}
               {sede.esProximamente ? " — Próximamente" : ""}
             </span>
-            <div className="flex gap-2">
-              {(["DISPONIBLE", "A_PEDIDO", "NO_DISPONIBLE"] as Estado[]).map((estado) => (
+            <div className="flex flex-wrap gap-2">
+              {(["DISPONIBLE", "A_PEDIDO", "NO_DISPONIBLE", "SIN_REGISTRO"] as Estado[]).map((estado) => (
                 <button
                   key={estado}
                   type="button"
-                  onClick={() => setSedeEstado(sede.slug, estado)}
+                  onClick={() => setSedeEstado(sede.id, estado)}
                   className={
                     "border-2 px-3 py-1 font-mono text-xs font-bold uppercase tracking-wider cursor-pointer transition-colors " +
-                    (state.estadosPorSede[sede.slug] === estado
+                    (state.estadosPorSede[sede.id] === estado
                       ? "border-secondary bg-secondary text-on-secondary"
                       : "border-outline-variant text-on-surface-variant hover:border-secondary")
                   }
@@ -365,7 +365,7 @@ export function ProductForm({
                     ? "Disponible"
                     : estado === "A_PEDIDO"
                       ? "A pedido"
-                      : "No disponible"}
+                      : estado === "SIN_REGISTRO" ? "Por confirmar" : "No disponible"}
                 </button>
               ))}
             </div>

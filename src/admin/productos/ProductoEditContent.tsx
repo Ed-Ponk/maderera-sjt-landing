@@ -43,7 +43,7 @@ export async function ProductoEditContent({ id }: { id: string }) {
       producto.imagenUrl
     ),
     estadosPorSede: Object.fromEntries(
-      producto.sedes.map((ps) => [ps.sede.slug, ps.estado])
+      producto.sedes.map((ps) => [ps.sedeId, ps.estado])
     ),
   };
 

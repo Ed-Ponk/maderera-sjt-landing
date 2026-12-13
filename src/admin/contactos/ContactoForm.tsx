@@ -121,7 +121,7 @@ export function ContactoForm({ initial, contactoId }: ContactoFormProps) {
       <Field
         label="WhatsApp"
         error={fieldErrors.whatsapp?.[0]}
-        hint="Formato libre, se normaliza al enviar. Ej: +51 933 332 094"
+        hint="Móvil peruano de nueve dígitos con prefijo +51 opcional"
       >
         <input
           required
@@ -148,7 +148,7 @@ export function ContactoForm({ initial, contactoId }: ContactoFormProps) {
           onChange={(e) => set("activo", e.target.checked)}
           className="w-4 h-4"
         />
-        Contacto activo en el selector de cotización
+        Contacto comercial activo
       </label>
 
       <div className="flex items-center gap-3">

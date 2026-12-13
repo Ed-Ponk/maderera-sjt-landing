@@ -1,9 +1,11 @@
+import { requireRole } from "@/admin/auth/current-user";
 import { prisma } from "@/shared/lib/prisma";
 import { ContactoForm } from "./ContactoForm";
 import type { ContactoFormValues } from "./schema";
 
 export async function ContactoEditContent({ id }: { id: string }) {
-  const contacto = await prisma.contacto.findUnique({ where: { id } });
+  await requireRole("ADMIN");
+  const contacto = await prisma.contacto.findUnique({ where: { id }, include: { sedes: { select: { nombre: true } } } });
 
   if (!contacto) return null;
 
@@ -14,5 +16,5 @@ export async function ContactoEditContent({ id }: { id: string }) {
     activo: contacto.activo,
   };
 
-  return <ContactoForm initial={initial} contactoId={contacto.id} />;
+  return <><p>Sedes afectadas por los cambios: {contacto.sedes.map(s => s.nombre).join(", ") || "Ninguna"}</p><ContactoForm initial={initial} contactoId={contacto.id} /></>;
 }

@@ -1,12 +1,12 @@
 import { Modal } from "@/admin/ui/Modal";
-import { SedeForm } from "@/admin/sedes/SedeForm";
+import { NewSedeContent } from "@/admin/sedes/SedeEditContent";
 
 export const dynamic = "force-dynamic";
 
 export default function NuevaSedeModal() {
   return (
     <Modal title="Nueva sede">
-      <SedeForm />
+      <NewSedeContent />
     </Modal>
   );
 }

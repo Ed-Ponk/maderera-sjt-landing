@@ -22,6 +22,7 @@ export default async function AdminSedesPage({
   const page = clampPage(rawPage, total);
 
   const sedes = await prisma.sede.findMany({
+    include: { contacto: { select: { nombre: true, activo: true } } },
     orderBy: { nombre: "asc" },
     skip: (page - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
@@ -92,7 +93,7 @@ export default async function AdminSedesPage({
                     {s.direccion}
                   </td>
                   <td className="px-4 py-3 font-mono text-xs text-on-surface">
-                    {s.telefono}
+                    {s.telefono || "Sin teléfono"}<small className="block">WhatsApp: {s.contacto?.nombre ?? "Sin asignar"}{s.contacto?.activo === false && " (inactivo)"}</small>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-1.5">

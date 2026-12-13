@@ -3,7 +3,22 @@ import { SedeForm } from "./SedeForm";
 import type { SedeFormValues } from "./schema";
 import { effectiveImages } from "@/admin/lib/effective-images";
 
+import { requireRole } from "@/admin/auth/current-user";
+
+async function contacts() {
+  await requireRole("ADMIN");
+  return prisma.contacto.findMany({
+    select: { id: true, nombre: true, whatsapp: true, activo: true },
+    orderBy: { nombre: "asc" },
+  });
+}
+
+export async function NewSedeContent() {
+  return <SedeForm contacts={await contacts()} />;
+}
+
 export async function SedeEditContent({ id }: { id: string }) {
+  const options = await contacts();
   const sede = await prisma.sede.findUnique({
     where: { id },
     include: { imagenes: { orderBy: { orden: "asc" } } },
@@ -14,6 +29,8 @@ export async function SedeEditContent({ id }: { id: string }) {
   const initial: SedeFormValues = {
     nombre: sede.nombre,
     direccion: sede.direccion,
+    horario: sede.horario,
+    contactoId: sede.contactoId,
     telefono: sede.telefono,
     esProximamente: sede.esProximamente,
     activa: sede.activa,
@@ -23,5 +40,5 @@ export async function SedeEditContent({ id }: { id: string }) {
     ),
   };
 
-  return <SedeForm initial={initial} sedeId={sede.id} />;
+  return <SedeForm contacts={options} initial={initial} sedeId={sede.id} />;
 }

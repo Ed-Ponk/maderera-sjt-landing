@@ -138,10 +138,10 @@ export default async function AdminProductosPage({
                       >
                         <Pencil className="w-4 h-4" />
                       </Link>
-                      <DeleteProductButton
+                      {user.rol === "ADMIN" && <DeleteProductButton
                         productoId={p.id}
                         nombre={p.nombre}
-                      />
+                      />}
                     </div>
                   </td>
                 </tr>

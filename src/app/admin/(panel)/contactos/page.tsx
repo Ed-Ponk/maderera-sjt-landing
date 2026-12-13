@@ -23,6 +23,7 @@ export default async function AdminContactosPage({
   const page = clampPage(rawPage, total);
 
   const contactos = await prisma.contacto.findMany({
+    include: { sedes: { select: { nombre: true } } },
     orderBy: { nombre: "asc" },
     skip: (page - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
@@ -36,7 +37,7 @@ export default async function AdminContactosPage({
             Contactos
           </h1>
           <p className="font-mono text-xs uppercase tracking-widest text-on-surface-variant mt-1">
-            Líneas generales para recibir cotizaciones
+            Contactos de WhatsApp por sede
           </p>
         </div>
         <Link
@@ -50,7 +51,7 @@ export default async function AdminContactosPage({
 
       {contactos.length === 0 ? (
         <p className="text-on-surface-variant">
-          Aún no hay contactos. El cotizador usará los números de la configuración (env) como respaldo.
+          Aún no hay contactos. Asigna un contacto desde Sedes.
         </p>
       ) : (
         <div className="bg-surface-container-lowest border-2 border-outline-variant overflow-x-auto">
@@ -68,7 +69,7 @@ export default async function AdminContactosPage({
               {contactos.map((c) => (
                 <tr key={c.id} className="border-b border-outline-variant last:border-b-0">
                   <td className="px-4 py-3 font-sans text-sm font-bold text-on-surface">
-                    {c.nombre}
+                    {c.nombre}<small className="block">{c.sedes.map(s => s.nombre).join(", ") || "Sin sedes"}</small>
                   </td>
                   <td className="px-4 py-3 font-mono text-xs text-on-surface">
                     {formatWhatsAppNumber(c.whatsapp)}
@@ -97,7 +98,7 @@ export default async function AdminContactosPage({
                       >
                         <Pencil className="w-4 h-4" />
                       </Link>
-                      <DeleteContactoButton contactoId={c.id} nombre={c.nombre} />
+                      {!c.sedes.length && <DeleteContactoButton contactoId={c.id} nombre={c.nombre} />}
                     </div>
                   </td>
                 </tr>

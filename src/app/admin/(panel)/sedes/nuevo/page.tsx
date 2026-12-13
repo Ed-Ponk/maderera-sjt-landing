@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/admin/auth/current-user";
-import { SedeForm } from "@/admin/sedes/SedeForm";
+import { NewSedeContent } from "@/admin/sedes/SedeEditContent";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +18,7 @@ export default async function NuevaSedePage() {
           Puntos de atención
         </p>
       </div>
-      <SedeForm />
+      <NewSedeContent />
     </div>
   );
 }

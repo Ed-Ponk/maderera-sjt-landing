@@ -15,13 +15,13 @@ export const productoFormSchema = z.object({
     .nullable(),
   densidad: z.preprocess(emptyToNull, z.string().trim().nullable()).optional().nullable(),
   humedad: z.preprocess(emptyToNull, z.string().trim().nullable()).optional().nullable(),
-  espesorMm: z.preprocess(emptyToNull, z.coerce.number().positive("Debe ser mayor a 0").nullable()).optional().nullable(),
-  anchoMm: z.preprocess(emptyToNull, z.coerce.number().positive("Debe ser mayor a 0").nullable()).optional().nullable(),
-  largoMm: z.preprocess(emptyToNull, z.coerce.number().positive("Debe ser mayor a 0").nullable()).optional().nullable(),
+  espesorMm: z.preprocess(emptyToNull, z.number().max(1000000).positive("Debe ser mayor a 0").nullable()).optional().nullable(),
+  anchoMm: z.preprocess(emptyToNull, z.number().max(1000000).positive("Debe ser mayor a 0").nullable()).optional().nullable(),
+  largoMm: z.preprocess(emptyToNull, z.number().max(1000000).positive("Debe ser mayor a 0").nullable()).optional().nullable(),
   medidasDisplay: z.preprocess(emptyToNull, z.string().trim().nullable()).optional().nullable(),
   imagenes: z.array(z.string().min(1)).default([]),
   estadosPorSede: z
-    .record(z.string(), z.enum(["DISPONIBLE", "A_PEDIDO", "NO_DISPONIBLE"]))
+    .record(z.string(), z.enum(["DISPONIBLE", "A_PEDIDO", "NO_DISPONIBLE", "SIN_REGISTRO"]))
     .default({}),
 });
 

@@ -39,6 +39,8 @@ function buildSedeData(data: SedeFormValues) {
     nombre: data.nombre,
     direccion: data.direccion,
     telefono: data.telefono,
+    contactoId: data.contactoId,
+    horario: data.horario || null,
     esProximamente: data.esProximamente,
     activa: data.activa,
   };
@@ -55,13 +57,16 @@ export async function createSede(
   }
 
   const data = parsed.data;
+  if (data.contactoId && !await prisma.contacto.findUnique({ where: { id: data.contactoId }, select: { id: true } })) {
+    return { ok: false, message: "El contacto seleccionado ya no existe." };
+  }
   const slug = await uniqueSlug(data.nombre, (s) =>
     prisma.sede.findUnique({ where: { slug: s }, select: { id: true } })
   );
 
   const imagenes = data.imagenes.length > 0 ? data.imagenes : null;
 
-  const sede = await prisma.sede.create({
+  await prisma.sede.create({
     data: {
       ...buildSedeData(data),
       slug,
@@ -76,7 +81,7 @@ export async function createSede(
   revalidatePath("/sedes/[sedeSlug]", "page");
   revalidatePath("/producto/[productSlug]", "page");
   revalidatePath("/catalogo/[categorySlug]", "page");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   return { ok: true };
 }
 
@@ -92,13 +97,16 @@ export async function updateSede(
   }
 
   const data = parsed.data;
+  if (data.contactoId && !await prisma.contacto.findUnique({ where: { id: data.contactoId }, select: { id: true } })) {
+    return { ok: false, message: "El contacto seleccionado ya no existe." };
+  }
   const existing = await prisma.sede.findUnique({
     where: { id },
-    select: { id: true },
+    include: { imagenes: { orderBy: { orden: "asc" } } },
   });
   if (!existing) return { ok: false, message: "Sede no encontrada" };
 
-  const slug = await uniqueSlug(
+  const slug = data.nombre === existing.nombre ? existing.slug : await uniqueSlug(
     data.nombre,
     (s) => prisma.sede.findUnique({ where: { slug: s }, select: { id: true } }),
     id
@@ -106,13 +114,16 @@ export async function updateSede(
 
   const imagenes = data.imagenes.length > 0 ? data.imagenes : null;
 
+  const urls = existing.imagenes.length ? existing.imagenes.map(i => i.url)
+    : existing.imagenUrl ? [existing.imagenUrl] : [];
+  const changed = JSON.stringify(urls) !== JSON.stringify(data.imagenes);
   await prisma.sede.update({
     where: { id },
     data: {
       ...buildSedeData(data),
       slug,
-      imagenUrl: imagenes?.[0] ?? null,
-      imagenes: {
+      imagenUrl: changed ? imagenes?.[0] ?? null : undefined,
+      imagenes: !changed ? undefined : {
         deleteMany: {},
         create: (imagenes ?? []).map((url, i) => ({ url, orden: i })),
       },
@@ -123,7 +134,7 @@ export async function updateSede(
   revalidatePath("/sedes/[sedeSlug]", "page");
   revalidatePath("/producto/[productSlug]", "page");
   revalidatePath("/catalogo/[categorySlug]", "page");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   return { ok: true };
 }
 
@@ -136,6 +147,6 @@ export async function deleteSede(id: string): Promise<SedeActionResult> {
   await prisma.sede.delete({ where: { id } });
 
   revalidatePath("/sedes");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   return { ok: true };
 }

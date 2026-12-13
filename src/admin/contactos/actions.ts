@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { Prisma } from "@prisma/client";
+import { normalizeMobile } from "@/shared/lib/commercial";
 import type { z } from "zod";
 import { prisma } from "@/shared/lib/prisma";
 import { requireRole } from "@/admin/auth/current-user";
@@ -33,57 +35,37 @@ async function authorizeContactoEditor() {
   }
 }
 
-export async function createContacto(
-  input: ContactoFormValues
-): Promise<ContactoActionResult> {
+async function save(input: ContactoFormValues, id?: string): Promise<ContactoActionResult> {
   await authorizeContactoEditor();
-
   const parsed = contactoFormSchema.safeParse(input);
-  if (!parsed.success) {
-    return { ok: false, fieldErrors: flattenErrors(parsed.error) };
+  if (!parsed.success) return { ok: false, fieldErrors: flattenErrors(parsed.error) };
+  const data = { ...parsed.data, cargo: parsed.data.cargo ?? null };
+  try {
+    const saved = await prisma.$transaction(async tx => {
+      // Historical records may use spaces or a local prefix.
+      const others = await tx.contacto.findMany({ select: { whatsapp: true, id: true } });
+      if (others.some(c => c.id !== id && normalizeMobile(c.whatsapp) === data.whatsapp)) return false;
+      if (id !== undefined) await tx.contacto.update({ where: { id }, data });
+      else await tx.contacto.create({ data });
+      return true;
+    });
+    if (!saved) return { ok: false, message: "WhatsApp ya registrado. Reutiliza el contacto existente." };
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2002", "P2025"].includes(error.code))
+      return { ok: false, message: "El contacto cambió o el WhatsApp ya está registrado." };
+    throw error;
   }
-
-  const contacto = await prisma.contacto.create({
-    data: {
-      nombre: parsed.data.nombre,
-      whatsapp: parsed.data.whatsapp,
-      cargo: parsed.data.cargo ?? null,
-      activo: parsed.data.activo,
-    },
-  });
-
-  revalidatePath("/");
-  revalidatePath("/admin/contactos");
+  revalidatePath("/", "layout");
   return { ok: true };
 }
 
-export async function updateContacto(
-  id: string,
-  input: ContactoFormValues
-): Promise<ContactoActionResult> {
-  await authorizeContactoEditor();
+export async function createContacto(input: ContactoFormValues) {
+  return save(input);
+}
 
-  const parsed = contactoFormSchema.safeParse(input);
-  if (!parsed.success) {
-    return { ok: false, fieldErrors: flattenErrors(parsed.error) };
-  }
-
-  const exists = await prisma.contacto.findUnique({ where: { id }, select: { id: true } });
-  if (!exists) return { ok: false, message: "Contacto no encontrado" };
-
-  await prisma.contacto.update({
-    where: { id },
-    data: {
-      nombre: parsed.data.nombre,
-      whatsapp: parsed.data.whatsapp,
-      cargo: parsed.data.cargo ?? null,
-      activo: parsed.data.activo,
-    },
-  });
-
-  revalidatePath("/");
-  revalidatePath("/admin/contactos");
-  return { ok: true };
+export async function updateContacto(id: string, input: ContactoFormValues) {
+  if (typeof id !== "string" || !id) return { ok: false, message: "Contacto inválido" } as const;
+  return save(input, id);
 }
 
 export async function deleteContacto(id: string): Promise<ContactoActionResult> {
@@ -92,9 +74,15 @@ export async function deleteContacto(id: string): Promise<ContactoActionResult> 
   const exists = await prisma.contacto.findUnique({ where: { id }, select: { id: true } });
   if (!exists) return { ok: false, message: "Contacto no encontrado" };
 
-  await prisma.contacto.delete({ where: { id } });
+  try {
+    await prisma.contacto.delete({ where: { id } });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003")
+      return { ok: false, message: "Reasigna o desvincula las sedes antes de eliminar el contacto." };
+    throw error;
+  }
 
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   revalidatePath("/admin/contactos");
   return { ok: true };
 }
