@@ -17,10 +17,10 @@ Comercio electrónico, pagos en línea, pedidos persistentes, precios automátic
 
 ## Evidencia comercial pendiente
 
-[PRODUCT.md](../../PRODUCT.md) conserva las referencias aportadas. Validar el WhatsApp oficial de **cada** sede, el buzón, las redes, direcciones y horarios que se vayan a publicar, fotografías, afirmaciones comerciales y disponibilidad por producto y sede. El número general documentado no acredita tres destinos. La apertura de Chiclayo ya está aprobada. Su dirección y sus demás datos requieren evidencia propia. No completar faltantes con ejemplos de la semilla.
+Rigen ADR-008 a ADR-012 y la [referencia comercial](COMMERCIAL_DATA.md) para sedes, canales, horarios y disponibilidad. Los ejemplos de [PRODUCT.md](../../PRODUCT.md) y de la semilla no autorizan completar campos pendientes.
 
 ## Límites de ejecución
 
 Una fase por autorización, sin ejecución simultánea. Conservar cambios locales y datos. Sin cambios en bases reales, semillas destructivas, acceso al hosting, DNS, correo, despliegues, push ni merge durante esta etapa. Registrar al cierre archivos, comandos, resultados, limitaciones, hallazgos abiertos, criterios y veredicto. Esperar autorización para continuar.
 
-La [referencia comercial de Fase 2](COMMERCIAL_DATA.md) recoge las direcciones, horarios y canales aportados, junto con las confirmaciones pendientes. Rigen ADR-001 y ADR-002. La reactivación técnica en pruebas no autoriza su uso productivo.
+La [referencia comercial](COMMERCIAL_DATA.md) recoge las direcciones, horarios y canales aportados, junto con las confirmaciones pendientes. Rigen ADR-001 y ADR-002. La reactivación técnica en pruebas no autoriza su uso productivo.

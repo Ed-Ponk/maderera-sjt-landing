@@ -120,7 +120,7 @@ Con Chromium local, perfil privado y ventana móvil, inicio, categoría y ficha 
 
 ### Cierre técnico condicionado · Fase 2
 
-Criterio 11 — Asociación del contacto comercial con la sede correcta — **PARCIAL**. Las pruebas cubren asociaciones sintéticas. La decisión arquitectónica, los vínculos empresariales y la validación de los destinatarios corresponden a Fase 3. SJT_BRANCH_CONTACTS es provisional y queda vacío por defecto. Los otros 24 criterios se evalúan dentro del alcance técnico local. El cierre no habilita producción ni inicia Fase 3.
+Criterio 11 — Asociación del contacto comercial con la sede correcta — **PARCIAL**. Las pruebas cubren asociaciones sintéticas. La decisión arquitectónica, los vínculos empresariales y la validación de los destinatarios corresponden a Fase 3. La configuración provisional de esa fase se retiró en Fase 3. Los otros 24 criterios se evalúan dentro del alcance técnico local. El cierre no habilita producción ni inicia Fase 3.
 
 | Dependencia abierta | Estado |
 |---|---|
@@ -133,3 +133,90 @@ Criterio 11 — Asociación del contacto comercial con la sede correcta — **PA
 | F2-DATA-007 · Direcciones y horarios | Pendiente de confirmación |
 
 **Propuesta de Fase 3 pendiente de aprobación.** Evaluar una relación opcional muchos a uno de Sede a Contacto mediante clave foránea. Cada sede tendría como máximo un contacto comercial principal, y varias sedes podrían compartirlo. Conservar Sede.telefono separado de WhatsApp y evaluar mantener la unicidad de Contacto.whatsapp tras normalizar. Administrar los vínculos desde el panel con validación en servidor e integridad referencial. Si un contacto queda inactivo, suspender el enlace. Evaluar restringir la eliminación hasta desvincularlo o dejar el vínculo nulo de forma explícita. Nunca elegir otro destinatario automáticamente. Sin cambios de esquema ni migraciones en Fase 2.
+
+## Fase 3 · estado posterior a la evaluación de Fase 2
+
+La tabla histórica anterior conserva el diagnóstico de partida. ADR-008 a ADR-012 sustituyen la propuesta. La validación se limita a entornos sintéticos. No se cargaron datos empresariales ni se validó infraestructura productiva.
+
+| Hallazgo | Decisión y evidencia técnica | Pendiente |
+|---|---|---|
+| F2-DATA-001 | Relación opcional muchos a uno aprobada, migrada y verificada en SQLite sintética | Validar historial efectivo y asociar registros autorizados |
+| F2-DATA-002 | Canal compartido confirmado. Dos sedes sintéticas usan un contacto y mensajes distintos | Verificar el canal real tras la carga |
+| F2-DATA-003 | Chiclayo operativa por decisión empresarial. Tres sedes de prueba operativas y una futura diferenciada | Comprobar y corregir el registro real con autorización |
+| F2-DATA-004 | Formularios y Server Actions con ADMIN. Alta, reasignación y protección de borrado ensayadas | Carga empresarial autorizada |
+| F2-DATA-005 | URL, selector y cookie verificados en Chromium con historial y recarga | Evaluar otros navegadores |
+| F2-DATA-006 | Estados y ausencia diferenciados. Transacción de producto probada con error intermedio y reversión | Validar relaciones comerciales reales |
+| F2-DATA-007 | Direcciones aportadas, texto horario editable y lectura pública verificada | Aprobar normalización y concretar horarios especiales |
+
+El catálogo obtiene las categorías desde SQLite. Los límites de dimensiones en milímetros son positivos y de hasta un millón. Se rechazan intervalos invertidos. No se asume disponibilidad por ausencia de relación. Disponible permite preguntar precio y disponibilidad, bajo pedido permite consultar condiciones y no disponible permite preguntar alternativas. La ausencia de registro permite consultar disponibilidad. No se ofrecen cantidades ni sincronización física.
+
+Las actualizaciones de producto e imágenes relacionadas operan junto a la disponibilidad en una transacción SQLite. Las cargas de archivos son independientes y pueden dejar archivos huérfanos. No borrar archivos previos durante la operación. Las acciones administrativas comprueban rol y usuario activo. El ensayo de integración sustituye sesión y revalidación de Next. La comprobación HTTP adicional modifica la base sintética con el servidor en marcha y repite las mismas rutas, sin simular un envío autenticado del formulario.
+
+Ver [migraciones y recuperación](MIGRATIONS.md), [incorporación por panel](COMMERCIAL_DATA.md) y [entorno de pruebas](ENVIRONMENT.md). El ensayo local obtuvo 27 de 27 pruebas, TypeScript sin errores, ESLint sin errores con siete advertencias y regresión de Fase 0 satisfactoria. Dos builds independientes, diez comprobaciones HTTP por estado y Chromium local con menú móvil, carrito, preferencias, historial, tres sedes operativas, destinatario compartido, casos sin canal y producto relacionado sin imagen. Los ensayos no abren WhatsApp.
+
+FUNC-001 a FUNC-013 aparecen agrupados en la documentación disponible. Se revisaron categorías, filtros, slugs, imágenes, navegación, contactos, estados y persistencia. Sin la correspondencia individual del informe original no se atribuyen cierres por número. COT-001 a COT-011 siguen abiertos incluso tras retirar los destinatarios generales. DEP-007 sigue mitigado. Caché vacía, compilación desconectada, distribución de tsx, hosting y recuperación productiva quedan para Fase 6. Producción NO-GO.
+
+### Cierre técnico de Fase 3
+
+36 PASS en el alcance local. Producción NO-GO. No se inicia Fase 4.
+
+**Procedencia.** Codex informó inicialmente 35 PASS y un parcial por el recorrido autenticado. El parte de cierre recoge resultados administrativos y de Chromium atribuidos a la verificación independiente de OpenCode. Se conserva como evidencia comunicada, sin atribuirle una ejecución nueva ni un registro bruto versionado. Codex repitió con el runner final las pruebas automatizadas, migraciones, lint y los dos smoke con Chromium 159.0.8154.6. Se conserva la regresión previa de Fase 0.
+
+**Criterio 21.** CredentialsSignin se originó al rellenar inputs controlados sin actualizar el estado de React. El setter nativo y los eventos input y change permiten el login real. No cambió Auth.js. La lectura directa de SQLite confirma los contactos, su actividad y las relaciones (ADMIN_E2E_DB_OK). El panel oculta la eliminación de Beta. Una prueba de integración adicional sustituye la sesión por el identificador del ADMIN sintético y exige rechazo por asociación y persistencia de la fila (DELETE_ACTION_PROTECTED_OK). AVAILABILITY_CACHE_OK verifica la ficha tras guardar en el panel sin reiniciar. ADMIN_E2E_PASS se emite al terminar todas las comprobaciones.
+
+**Logout.** DevTools registró la navegación a localhost/admin/login y net::ERR_NAME_NOT_RESOLVED. NextURL normaliza la IP de loopback a localhost y la regla de Chromium bloqueaba ese nombre. Con localhost desde el login y resolución limitada a 127.0.0.1, la pestaña autenticada muestra el formulario al pulsar Salir. El endpoint de sesión devuelve 200 y JSON null. Una navegación nueva a /admin/productos responde 307 y redirige al login con callbackUrl=/admin/productos y la sesión sigue nula (LOGOUT_PROTECTED_OK). Mismo perfil, pestaña y cookies gestionadas por el navegador.
+
+**Criterio 34.** En ambos estados se recorrieron inicio, categoría, producto, historial, recarga y relacionado. La selección persistió. Con false el carrito precargado quedó intacto y con true se recuperó y agregó una unidad. Sin excepciones JavaScript observadas ni errores de hidratación detectados en las páginas comprobadas. Los avisos nativos de D-Bus y SODA proceden de Chromium. No se siguieron enlaces de WhatsApp.
+
+### Matriz de aceptación original
+
+A = [panel](../../tests/admin-e2e.mjs), B = [navegación pública](../../tests/cart-browser.mjs), C = [resolución comercial](../../tests/commercial.test.ts), H = [smoke y persistencia](../../scripts/verify-phase1.py), M = [Prisma Migrate](../../scripts/test-migrations.py), U = [integración](../../tests/usuarios.test.ts). Todos los ensayos de datos son sintéticos.
+
+| ID | Descripción original | Estado | Evidencia | Prueba o referencia | Limitación adicional |
+|---|---|---|---|---|---|
+| 1 | Rama creada desde el commit aprobado. | PASS | Base ac251235f871304fab4fed3faae6a3e8e1170e22 comprobada en HEAD y en Fase 2 | git worktree list | — |
+| 2 | Historial de migraciones inspeccionado. | PASS | Sin migraciones en el árbol de Fase 2, que usaba db push | MIGRATIONS.md | F3-MIG-001 |
+| 3 | Estrategia de migración documentada. | PASS | Base vacía, historial compatible, reconciliación y recuperación | MIGRATIONS.md | — |
+| 4 | Migración verificada sobre base nueva. | PASS | OK fresh, deploy de 0001 y 0002 sin deriva | M | Sintética |
+| 5 | Migración verificada sobre base representativa anterior. | PASS | OK upgrade desde 0001 con diez tablas pobladas | M | Sintética |
+| 6 | Registros, identificadores y relaciones conservados. | PASS | Comparación de filas previas e integridad tras deploy | M | — |
+| 7 | Relación Sede–Contacto muchos a uno implementada. | PASS | contactoId opcional e índice no único | prisma/schema.prisma | — |
+| 8 | Contactos compartidos sin duplicación. | PASS | Un solo Beta para Dos y Tres, edición reflejada en ambas | A | — |
+| 9 | Integridad referencial comprobada. | PASS | Restricción al borrar y cascada al actualizar | M | — |
+| 10 | Teléfono y WhatsApp independientes. | PASS | Teléfonos propios de sedes y destinatario compartido, sin usar teléfono como canal | A, U | — |
+| 11 | Asignación y reasignación funcionales. | PASS | Tres pasa de Beta a Alfa sin cambiar Dos | A | — |
+| 12 | Gestión de horarios y estado operativo. | PASS | Horario visible y sede inactiva excluida tras actualización | A, H | — |
+| 13 | Eliminación de contactos asociados protegida. | PASS | Botón ausente, rechazo por vínculo y fila conservada | A, H, U | Sesión sustituida solo al invocar directamente la acción |
+| 14 | Nuevas operaciones protegidas en servidor. | PASS | Rechazo de anónimo, vendedor y administrador inactivo en operaciones restringidas | U | Sesión simulada en integración |
+| 15 | Invalidación de caché verificada. | PASS | Mismas URLs y servidor tras cambiar canal, horario y disponibilidad | H, A | F3-CACHE001 |
+| 16 | SJT_BRANCH_CONTACTS sustituida como fuente de asociaciones. | PASS | Directorio leído de la relación Prisma, variable retirada | src/shared/lib/directory.ts | — |
+| 17 | Contactos inactivos sin enlaces públicos. | PASS | Desactivar Alfa retira enlaces de Uno y Tres | A | — |
+| 18 | Sedes no operativas sin destinatarios comerciales. | PASS | Futura y oculta sin enlace | H, B | — |
+| 19 | Mensajes identifican correctamente la sede. | PASS | Texto de cada enlace incluye la sede aun con canal compartido | A, B | Sin envío |
+| 20 | Información empresarial documentada. | PASS | Datos aportados y confirmaciones pendientes distinguidos | COMMERCIAL_DATA.md | F3-DATA001 |
+| 21 | Procedimiento de incorporación preparado y probado sintéticamente. | PASS | Login real, alta, contacto independiente y compartido, reasignación, baja lógica, protección, disponibilidad, caché, SQLite y logout | A, H | Sintético |
+| 22 | Contexto de sede centralizado. | PASS | resolveBranch aplica URL y preferencia | src/shared/lib/commercial.ts, C | — |
+| 23 | Navegación catálogo–producto coherente. | PASS | Categoría, ficha y relacionado mantienen sede | B | — |
+| 24 | Preferencias persistidas validadas. | PASS | Recarga e historial conservan selección válida, entradas inválidas rechazadas | B, C | — |
+| 25 | Ausencia de fallback comercial hacia otra sede. | PASS | Sin canal, sede ausente o inválida no producen otro destinatario | H, C | — |
+| 26 | Disponibilidad desconocida representada correctamente. | PASS | Relacionado sin inventario muestra disponibilidad por confirmar | B | — |
+| 27 | Estados existentes conservados. | PASS | Disponible, bajo pedido y no disponible diferenciados | B, M | — |
+| 28 | Operaciones de productos y disponibilidad atómicas. | PASS | Transacción conjunta de producto, imágenes relacionadas e inventario | src/admin/productos/actions.ts, U | F3-FS-001 |
+| 29 | Rollback comprobado. | PASS | Fallo en segunda sede revierte alta y edición | U | — |
+| 30 | TypeScript y ESLint sin errores. | PASS | Validación de tipos en build y ESLint con cero errores | yarn build, yarn lint | Siete advertencias de lint |
+| 31 | Pruebas automatizadas anteriores y nuevas satisfactorias. | PASS | 27 aprobadas sin omisiones | U, C | — |
+| 32 | Regresiones de Fase 0 satisfactorias. | PASS | Regresión satisfactoria del informe previo | scripts/test-environment.py | Evidencia conservada |
+| 33 | Builds y smoke tests en ambos estados satisfactorios. | PASS | Dos builds y diez comprobaciones HTTP por estado | H | true solo sintético |
+| 34 | Chromium en ambos estados satisfactorio. | PASS | Chromium 159 en ambos estados, navegación, selección, carrito y control de excepciones e hidratación | B, A | F3-QA002 |
+| 35 | Datos empresariales y garantías anteriores preservados. | PASS | Fuentes permitidas, SQLite y archivos temporales, sin semilla ni acceso empresarial | H, M | Sin validar registros reales |
+| 36 | Master y ramas aprobadas intactas. | PASS | Cuatro hashes coincidentes con los aprobados | git branch -v --no-abbrev | — |
+
+### Riesgos de despliegue abiertos
+
+- F3-MIG-001 requiere comparación y ensayo de migración sobre copia empresarial autorizada.
+- F3-FS-001 conserva el riesgo de imágenes huérfanas fuera de la transacción SQLite.
+- F3-DATA001 requiere confirmar los datos pendientes e incorporar los registros reales con autorización.
+- F3-CACHE001 afecta al contenido ya renderizado en pestañas abiertas hasta una nueva consulta.
+- F3-QA002 limita la cobertura de navegador a Chromium.
+
+Siguen abiertos COT-001 a COT-011, la reconciliación individual de FUNC-001 a FUNC-013 y los controles de infraestructura y recuperación de Fase 6.

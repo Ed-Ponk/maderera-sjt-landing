@@ -88,6 +88,7 @@ Generar el cliente en ese worktree con `yarn prisma generate` y DATABASE_URL dir
 yarn tsc --noEmit --incremental false
 yarn lint
 yarn test
+python3 scripts/test-migrations.py
 python3 scripts/test-environment.py
 python3 scripts/verify-phase1.py --smoke
 ```
@@ -104,15 +105,33 @@ python3 scripts/verify-phase1.py --smoke
 
 El layout público lee QUOTATIONS_ENABLED en servidor. Solo el literal true activa el módulo. Si falta, vale false o contiene otra cadena, permanece apagado. El contexto de React recibe el booleano y un directorio público reducido. Las páginas prerenderizadas leen la configuración durante el build o regeneración y las dinámicas durante el render en servidor. Mantener los mismos valores en compilación y ejecución. Para cambiar el estado generar un build limpio, sustituir el artefacto completo, reiniciar el proceso e invalidar cachés de páginas de la versión anterior. Las pestañas abiertas requieren recarga. Reactivación productiva sujeta a aprobación y resolución de COT-001 a COT-011.
 
-SJT_BRANCH_CONTACTS es una lista JSON del servidor con pares de cadenas [Sede.id, Contacto.id]. El valor por defecto es []. Solo cargar vínculos aprobados. Una lista mal formada o con sede duplicada invalida toda la asignación. Cambios de directorio requieren renovar páginas estáticas. Los datos de contacto empresariales quedan en [referencia comercial](COMMERCIAL_DATA.md). Las variables NEXT_PUBLIC_WHATSAPP heredadas solo corresponden al cotizador suspendido.
+Desde Fase 3 se retira SJT_BRANCH_CONTACTS. Retirar también las antiguas variables NEXT_PUBLIC_WHATSAPP del futuro entorno. Ninguna actúa como respaldo. Aplicar la [migración](MIGRATIONS.md) y verificar las [asociaciones en el panel](COMMERCIAL_DATA.md) antes de publicar. Los vínculos nuevos empiezan nulos. Mantener QUOTATIONS_ENABLED=false.
+
+El layout lee la cookie sjt-sede-v1 en servidor. El proveedor valida el slug contra el directorio actual. Prevalece la ruta de sede, seguida del parámetro sede único y de la preferencia válida. Una URL explícita inválida bloquea el destino. Elegir una sede modifica la URL y una selección operativa guarda una cookie de 30 días. El antiguo valor predeterminado de Zustand no acredita selección y se ignora. La clave del carrito permanece independiente. El directorio se comparte dentro del render y las escrituras invalidan el layout. Recargar pestañas abiertas para obtener cambios de terceros.
 
 Ejecutar en entorno aislado con caché y requisitos de Fase 1. Cada ensayo crea su propio árbol temporal, solo copia las fuentes revisadas, inicializa SQLite sintética y detiene su servidor. No utilizar los datos comerciales del documento en las pruebas.
 
 ```sh
 yarn test
+python3 scripts/test-migrations.py
 python3 scripts/test-environment.py
 python3 scripts/verify-phase1.py --smoke --quotations false
 python3 scripts/verify-phase1.py --smoke --quotations true
 ```
 
 Opcionalmente, definir SJT_CHROMIUM como ruta absoluta al ejecutable Chromium local con bibliotecas compatibles al invocar cada comando --smoke. tests/cart-browser.mjs usa el protocolo DevTools por tubería desde Node, un perfil temporal y ancho móvil de 390 px. Requiere que Chromium pueda iniciar en la plataforma. Sin esa variable se ejecuta únicamente la verificación HTTP. No abrir enlaces externos ni usar perfiles personales. Cada navegación del ensayo de navegador precarga un carrito sintético de dos unidades antes del código de aplicación. Se comprueba la preservación con la bandera apagada y el contador, agregado y Ticket de Corte con ella encendida.
+
+### Recorrido autenticado reproducible
+
+Desde el checkout con Node, Yarn Classic, caché completa del lockfile y Python 3, exportar SJT_CHROMIUM con la ruta del ejecutable local. En Linux se necesitan las bibliotecas nativas del binario, entre ellas NSS, ATK, X11, GBM, ALSA y fontconfig, y un sandbox funcional. Comprobar la versión y las bibliotecas antes de ejecutar.
+
+```sh
+"$SJT_CHROMIUM" --version
+ldd "$SJT_CHROMIUM"
+python3 scripts/test-admin-e2e.py
+python3 scripts/verify-phase1.py --smoke --quotations true
+```
+
+El [primer comando de prueba](../../scripts/test-admin-e2e.py) exige Chromium y ejecuta el smoke con false. Ambos recorridos ejecutan las pruebas públicas y administrativas cuando se proporciona el binario. La omisión del navegador en el smoke genérico no acredita los criterios 21 y 34. Exigir salida cero y ADMIN_E2E_PASS en ambos estados. El valor true se limita al proceso sintético.
+
+Se crean credenciales efímeras, un árbol privado temporal y perfiles separados para navegación pública y panel. El panel usa localhost resuelto a loopback durante todo el recorrido. No se reutilizan perfiles ni archivos previos de /tmp. El build puede requerir red según lo descrito arriba.

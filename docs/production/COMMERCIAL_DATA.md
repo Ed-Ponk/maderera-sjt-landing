@@ -1,6 +1,6 @@
 # Datos comerciales de referencia · SJT v1.0
 
-Información entregada por el responsable para la Fase 2. Las direcciones normalizadas son propuestas. Este documento no carga registros, configura destinatarios ni certifica la información existente en SQLite.
+Información entregada por el responsable y confirmada en Fase 3. Las direcciones normalizadas son propuestas. Este documento no carga registros, configura destinatarios ni certifica la información existente en SQLite.
 
 | Sede operativa | WhatsApp local | Internacional | Identificador wa.me |
 |---|---|---|---|
@@ -8,7 +8,7 @@ Información entregada por el responsable para la Fase 2. Las direcciones normal
 | Chiclayo | 933 332 094 | +51933332094 | 51933332094 |
 | Talara | 933 332 094 | +51933332094 | 51933332094 |
 
-Confirmar expresamente la coincidencia entre Chiclayo y Talara antes de publicar. No sustituir números ni exigir uno distinto para cada sede.
+Chiclayo y Talara comparten intencionalmente un único contacto (ADR-008). No sustituir números ni exigir uno distinto para cada sede.
 
 | Sede | Dirección original | Propuesta normalizada |
 |---|---|---|
@@ -16,14 +16,17 @@ Confirmar expresamente la coincidencia entre Chiclayo y Talara antes de publicar
 | Chiclayo | Av. Venezuela 2581, José Leonardo Ortiz, Chiclayo. | Av. Venezuela 2581, José Leonardo Ortiz, Chiclayo, Lambayeque, Perú. |
 | Talara | MZ. C LOTE 10. URB. LOS ROBLES - TALARA. | Urb. Los Robles, Mz. C, lote 10, Talara, Piura, Perú. |
 
-Horario común en America/Lima, lunes a viernes de 06:00 a 18:00 y sábados de 06:00 a 16:00. Domingos y feriados pendientes de confirmación.
+Horario común en America/Lima, lunes a viernes de 06:00 a 18:00 y sábados de 06:00 a 16:00. Domingo con horario especial por confirmar. Feriados sujetos a confirmación según fecha.
 
-## Fuente y reglas de contacto
+Pendientes de validación empresarial los teléfonos para llamadas, horas especiales concretas, correo comercial, redes definitivas, fotografías oficiales y coordenadas. Verificar las direcciones normalizadas antes de publicar.
 
-Sede.telefono es un teléfono de atención. Contacto.whatsapp tiene unicidad en el esquema actual, sin relación con Sede. El panel administra los registros por separado. No inferir el destinatario por teléfono, nombre, posición, slug predeterminado ni orden del directorio.
+## Incorporación posterior mediante el panel
 
-La [configuración de Fase 2](ENVIRONMENT.md) permite vincular explícitamente identificadores existentes sin migración y reutilizar el mismo Contacto en varias sedes. No se han asignado identificadores empresariales. El servidor selecciona registros activos, descarta canales de sedes próximas y normaliza móviles peruanos de nueve dígitos iniciados en 9 con prefijo opcional 51 o +51, espacios o guiones. Sin canal válido se ofrecen datos de la sede o se indica la ausencia de WhatsApp. Sin selección explícita se muestra un selector. El enlace requiere acción del visitante y contiene únicamente un mensaje general o de producto con la sede indicada. No confirma stock ni registra solicitudes.
+Requiere autorización independiente, respaldo verificado y [esquema actualizado](MIGRATIONS.md). No se ejecutó en datos empresariales. Usar una ventana de mantenimiento sin ediciones paralelas.
 
-## Pendiente de Fase 3
+1. Como ADMIN, revisar Contactos y Sedes, registrar identificadores y valores originales. Contrastar cada slug, dirección y número normalizado con la identidad aprobada. Ante datos desconocidos, múltiples candidatos o discrepancias, detenerse y pedir confirmación.
+2. Reutilizar los dos contactos por número verificado. Crear solo los ausentes con una etiqueta de canal aprobada, sin inventar trabajadores. Revisar todas las sedes afectadas antes de editar o reactivar. El servidor acepta móviles peruanos de nueve cifras que empiezan en 9 con prefijo opcional 51 o +51, espacios y guiones. Al guardar conserva 51 y las nueve cifras. No fusionar duplicados históricos automáticamente.
+3. En Sedes, verificar o crear las tres fichas por identidad. Conservar teléfonos existentes, dejar vacío el desconocido en altas y respetar fotografías y campos ajenos. Indicar dirección autorizada, horario común y excepciones en texto. Elegir el mismo contacto para Talara y Chiclayo y el independiente para Paita. Marcar cada sede activa y sin próxima apertura.
+4. Comprobar tras cada guardado la ficha, el listado de sedes del contacto y el enlace generado en una nueva petición. Revisar destinatario y sede del mensaje sin enviarlo. Una sede sin canal válido debe quedar sin enlace. Si se repite el procedimiento omitir valores coincidentes. Cada guardado es independiente. Ante fallo detener la carga, revisar cambios realizados y recuperar valores registrados con autorización antes de abrir el sitio.
 
-Validar destinos y direcciones con el responsable. Decidir cómo administrar la relación desde el panel y validar el número al guardar. Verificar la activación de Chiclayo en datos, navegación y contenido. Revisar diferencias entre sede predeterminada de servidor, URL y estado persistido del selector. Revisar inventario ausente, cobertura de imágenes y horarios antes de publicar. Conservar soporte de próximas aperturas.
+Las pruebas sintéticas ejercitan las operaciones de servidor del panel y la lectura pública. El [recorrido autenticado](STABILIZATION_PLAN.md) pasó con tres sedes y dos contactos sintéticos. La incorporación empresarial sigue pendiente. La semilla de demostración no es una fuente empresarial.

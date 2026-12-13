@@ -32,8 +32,22 @@ Panel en https://madererasanjudastadeo.com/admin e ingreso en https://madererasa
 
 https://madererasanjudastadeo.com es el origen canónico. Alinear NEXT_PUBLIC_SITE_URL, autenticación, metadata, canonical, Open Graph, sitemap, robots, datos estructurados, documentación, plantillas, redirecciones y referencias anteriores. DNS y registros de correo requieren autorización explícita independiente.
 
-## Evaluación técnica preliminar de ADR-002
+## ADR-008 — Canal compartido
 
-En `prisma/schema.prisma:40-55`, Sede tiene slug, estado y un teléfono obligatorio. En las líneas 138–147, Contacto contiene WhatsApp y estado, sin relación con Sede. El panel ya edita sedes. Si el teléfono publicado de cada sede es también su WhatsApp oficial, el modelo Sede puede representar el destino sin migración, previa validación en servidor. Contacto por sí solo no permite asignar inequívocamente un destinatario a una sede.
+Talara y Chiclayo comparten intencionalmente el mismo [WhatsApp](COMMERCIAL_DATA.md). El mensaje identifica la sede incluso si el destinatario coincide.
 
-**Recomendación condicionada.** Confirmar esa equivalencia antes de reutilizar el campo. Si son canales distintos, presentar alternativas antes de tocar el esquema. Evitar asociaciones por nombre, orden o coincidencia accidental. Evaluar selección explícita antes de abrir WhatsApp y mostrar indisponibilidad si falta un número aprobado. No se decidió una migración ni se asignaron números.
+## ADR-009 — Relación Sede–Contacto
+
+Una sede admite cero o un contacto principal. Un contacto puede atender varias sedes. El panel administra la relación. La clave foránea restringe el borrado de un contacto asociado. Véase [migración](MIGRATIONS.md).
+
+## ADR-010 — Canales independientes
+
+Sede.telefono sirve para llamadas. Nunca completar este campo a partir de Contacto.whatsapp ni usarlo para inferir una asociación.
+
+## ADR-011 — Horarios especiales
+
+Texto informativo por sede en America/Lima. Horario especial dominical por definir y feriados sujetos a cada fecha. Sin inferencias de apertura en tiempo real.
+
+## ADR-012 — Disponibilidad desconocida
+
+Una relación ausente se presenta como «Disponibilidad por confirmar». No persistir un cuarto estado. Un error de consulta se propaga.

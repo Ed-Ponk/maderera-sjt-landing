@@ -24,6 +24,11 @@ El proveedor debe confirmar cada punto por escrito o mediante evidencia del plan
 | Logs | Acceso y rotación de registros de aplicación, proxy y tareas. Alertas y protección de secretos | Pendiente |
 | Recursos | CPU, RAM, disco, tiempo máximo de compilación y ejecución, acceso a fuentes y alternativa de build compatible | Pendiente |
 
+## Pendientes de Fase 3 · producción NO-GO
+
+- [ ] Ensayar la [migración](../docs/production/MIGRATIONS.md) en copia autorizada y validar la [incorporación comercial](../docs/production/COMMERCIAL_DATA.md).
+- [ ] Revisar los [riesgos residuales](../docs/production/STABILIZATION_PLAN.md). Mantener QUOTATIONS_ENABLED=false y BACKUP_RETENTION=disabled.
+
 ## Controles de Fases 6 y 7
 
 - [ ] Verificar el entorno, la instancia única, DATABASE_URL, IMAGES_ROOT, BACKUP_DIR y permisos. Excluir semillas, db push y el Compose experimental.
