@@ -45,6 +45,9 @@ describe("Contratos Zod", () => {
 describe("Server Actions y SQLite sintética", () => {
   let sessionId: string | undefined;
   let prisma: typeof import("../src/shared/lib/prisma").prisma;
+  let contacts: typeof import("../src/admin/contactos/actions");
+  let branches: typeof import("../src/admin/sedes/actions");
+  let products: typeof import("../src/admin/productos/actions");
   let actions: typeof import("../src/admin/usuarios/actions");
 
   const load = createRequire(import.meta.url);
@@ -70,6 +73,9 @@ describe("Server Actions y SQLite sintética", () => {
     });
     substitute("next/cache", { revalidatePath: () => {} });
     ({ prisma } = await import("../src/shared/lib/prisma"));
+    contacts = await import("../src/admin/contactos/actions");
+    branches = await import("../src/admin/sedes/actions");
+    products = await import("../src/admin/productos/actions");
     actions = await import("../src/admin/usuarios/actions");
     assert.equal(await prisma.usuario.count(), 0);
     await prisma.usuario.create({
@@ -78,6 +84,10 @@ describe("Server Actions y SQLite sintética", () => {
         rol: "ADMIN", passwordHash: await hashPassword(password),
       },
     });
+    for (const [id, rol, activo] of [["ventas", "VENDEDOR", true], ["baja", "ADMIN", false]] as const) {
+      await prisma.usuario.create({ data: { id, rol, activo, nombre: id, email: id + "@example.invalid",
+        passwordHash: await hashPassword(password) } });
+    }
   });
 
   after(async () => {
@@ -151,5 +161,107 @@ describe("Server Actions y SQLite sintética", () => {
     }
     assert.equal(await prisma.usuario.count(), count);
     assert.equal((await prisma.usuario.findUniqueOrThrow({ where: { id: "seller" } })).rol, "VENDEDOR");
+  });
+
+  const contact = { nombre: "Canal A", whatsapp: "+51 900 000 001", activo: true };
+  const branch = {
+    nombre: "Sede A", telefono: "Línea independiente", direccion: "Dirección de prueba",
+    horario: "Horario prueba", activa: true, esProximamente: false, imagenes: ["/test.png"], contactoId: null,
+  };
+  const product = {
+    nombre: "Test", descripcion: "Producto sintético", categoriaId: "cat", tipoProducto: "ACABADO" as const,
+    imagenes: ["/one.png"], destacado: false, estadosPorSede: {},
+  };
+
+  it("rechaza administración comercial anónima, inactiva y de vendedor", async () => {
+    for (sessionId of [undefined, "ventas", "baja"]) {
+      for (const run of [
+        () => branches.createSede(branch), () => branches.updateSede("a", branch),
+        () => contacts.createContacto(contact), () => contacts.updateContacto("c", contact),
+        () => contacts.deleteContacto("c"), () => branches.deleteSede("a"),
+      ]) await assert.rejects(run, /NEXT_REDIRECT/);
+      await assert.rejects(products.deleteProducto("p"), /No autenticado|Acceso restringido/);
+    }
+    assert.equal(await prisma.contacto.count(), 0);
+    assert.equal(await prisma.sede.count(), 0);
+  });
+
+  it("incorpora tres sedes con dos contactos, protege, desactiva y reasigna independientemente", async () => {
+    sessionId = "editor";
+    assert.equal((await contacts.createContacto(contact)).ok, true);
+    assert.equal((await contacts.createContacto({ ...contact, whatsapp: "900-000-001" })).ok, false);
+    assert.equal((await contacts.createContacto({ ...contact, whatsapp: "no" })).ok, false);
+    assert.equal((await contacts.createContacto({ ...contact, nombre: "Canal B", whatsapp: "900000002" })).ok, true);
+    const [a,b] = await prisma.contacto.findMany({ orderBy: { nombre: "asc" } });
+    assert.equal(a.whatsapp, "51900000001");
+    assert.equal((await branches.createSede({ ...branch, contactoId: "missing" })).ok, false);
+    for (const [nombre, contactoId] of [["Sede A", a.id], ["Sede B", b.id], ["Sede C", a.id]]) {
+      assert.equal((await branches.createSede({ ...branch, nombre, contactoId })).ok, true);
+    }
+    const rows = () => prisma.sede.findMany({ orderBy: { nombre: "asc" }, include: { imagenes: true, contacto: true } });
+    const [first] = await rows();
+    assert.equal((await contacts.deleteContacto(a.id)).ok, false);
+    assert.equal((await contacts.updateContacto(a.id, { ...contact, whatsapp: "900000003", activo: false })).ok, true);
+    const changed = await rows();
+    assert.deepEqual(changed.map(r => r.contacto?.activo), [false, true, false]);
+    assert.deepEqual(changed.map(r => r.contacto?.whatsapp), ["51900000003", "51900000002", "51900000003"]);
+    assert.equal((await contacts.updateContacto(a.id, contact)).ok, true);
+    assert.equal((await branches.updateSede(first.id, { ...branch, contactoId: b.id })).ok, true);
+    const result = await rows();
+    assert.deepEqual(result.map(r => r.contactoId), [b.id, b.id, a.id]);
+    assert.deepEqual(result[0].imagenes, first.imagenes);
+    assert.equal(result[0].telefono, branch.telefono);
+    assert.equal(result[0].horario, branch.horario);
+    assert.equal((await branches.updateSede(first.id, { ...branch, activa: false, telefono: "", horario: null })).ok, true);
+    assert.equal((await rows())[0].contactoId, null);
+  });
+
+  it("operación atómica de producto y rollback de edición y alta ante fallo de la segunda sede", async () => {
+    sessionId = "editor";
+    await prisma.categoria.create({ data: { id: "cat", nombre: "Prueba", slug: "prueba" } });
+    for (const id of ["x", "y"]) await prisma.sede.create({
+      data: { id, nombre: id, slug: id, telefono: "", direccion: "Pruebas" },
+    });
+    const input = { ...product, estadosPorSede: { x: "DISPONIBLE", y: "A_PEDIDO" } } as const;
+    assert.equal((await products.createProducto({ ...product, categoriaId: "missing" })).ok, false);
+    assert.equal((await products.createProducto({ ...product, estadosPorSede: { missing: "DISPONIBLE" } })).ok, false);
+    sessionId = "ventas";
+    assert.equal((await products.createProducto(input)).ok, true);
+    const snapshot = () => prisma.producto.findFirstOrThrow({
+      include: { imagenes: true, sedes: { orderBy: { sedeId: "asc" } } },
+    });
+    const created = await snapshot();
+    assert.equal(created.sedes.length, 2);
+    // A real read failure must reject, never be interpreted as missing inventory.
+    const { inventorySelect } = await import("../src/shared/lib/directory");
+    await assert.rejects(prisma.$transaction(async tx => {
+      await tx.$executeRawUnsafe("ALTER TABLE producto_sedes RENAME TO fixture_unavailable");
+      await tx.producto.findUniqueOrThrow({
+        where: { id: created.id }, include: { sedes: inventorySelect },
+      });
+      throw new Error("Expected SQLite read failure");
+    }), { code: "P2021" });
+    assert.deepEqual(await snapshot(), created);
+    assert.equal((await products.updateProducto(created.id, { ...input, nombre: "Nuevo",
+      estadosPorSede: { x: "NO_DISPONIBLE", y: "SIN_REGISTRO" } })).ok, true);
+    const before = await snapshot();
+    assert.equal(before.nombre, "Nuevo");
+    assert.deepEqual(before.sedes.map(s => s.estado), ["NO_DISPONIBLE"]);
+    assert.equal((await products.updateProducto(created.id, { ...product, estadosPorSede: { missing: "A_PEDIDO" } })).ok, false);
+    assert.deepEqual(await snapshot(), before);
+    assert.equal(process.env.SJT_ENV, "test");
+    await prisma.$executeRawUnsafe("CREATE TRIGGER reject_fixture BEFORE INSERT ON producto_sedes WHEN NEW.sedeId='y' BEGIN SELECT RAISE(ABORT,'fixture rollback'); END");
+    try {
+      await assert.rejects(products.createProducto(input), { code: "P2003" });
+      await assert.rejects(products.updateProducto(created.id, { ...input, imagenes: ["/changed.png"] }), { code: "P2003" });
+      assert.equal(await prisma.producto.count(), 1);
+      assert.deepEqual(await snapshot(), before);
+    } finally {
+      await prisma.$executeRawUnsafe("DROP TRIGGER reject_fixture");
+    }
+    await assert.rejects(products.deleteProducto(created.id), /Acceso restringido/);
+    sessionId = "editor";
+    assert.equal((await products.deleteProducto(created.id)).ok, true);
+    assert.equal(await prisma.productoSede.count(), 0);
   });
 });

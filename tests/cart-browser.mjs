@@ -59,6 +59,8 @@ try {
   await call("Runtime.enable");
   await call("Page.enable");
   await call("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  const prefer = value => call("Network.setCookie", { name: "sjt-sede-v1", value, url: origin, path: "/" });
+  await prefer("sjt-test");
   const saved = JSON.stringify({ state: { items: [
     { productoId: "old", productoNombre: "Anterior", cantidad: 2 },
   ] }, version: 0 });
@@ -97,6 +99,76 @@ try {
     assert.deepEqual(exceptions, []);
     console.log("Chromium OK", path, enabled);
   }
+  const navigate = async path => {
+    await call("Page.navigate", { url: origin + path });
+    await waitFor(`location.href === "${origin + path}" && document.readyState === "complete"`);
+    await delay(300);
+  };
+  const category = "/catalogo/maderas-en-tablones";
+  const product = "/producto/sjt-test";
+  const selector = `document.querySelector('[aria-label="Seleccionar Sede"]')`;
+  const links = `Array.from(document.querySelectorAll('a[href^="https://wa.me/"]'), a => a.href)`;
+  async function verify(slug, label, number, name) {
+    await waitFor(`${selector}?.value === "${slug}" && document.querySelector("main").textContent.includes("${label}")`);
+    const destinations = await evaluate(links);
+    if (number) {
+      assert.ok(destinations.length > 0);
+      for (const link of destinations) {
+        const url = new URL(link);
+        assert.equal(url.pathname, "/" + number);
+        assert.ok(url.searchParams.get("text").includes("sede " + name + "."));
+      }
+    } else assert.deepEqual(destinations, []);
+    assert.deepEqual(exceptions, []);
+    if (!enabled) {
+      assert.equal(await evaluate('localStorage["maderera-sjt-cart"]'), saved);
+      assert.deepEqual(await evaluate("window.cartOps"), []);
+    }
+  }
+
+  await prefer("oculta");
+  await navigate(product);
+  await verify("", "Disponibilidad por confirmar");
+  for (const [slug, state, mobile, name] of [
+    ["sjt-test", "Disponible", "51900000001", "Sede sintética"],
+    ["beta", "Disponible bajo pedido", "51900000002", "Beta"],
+    ["gamma", "No disponible en esta sede", "51900000001", "Gamma"],
+  ]) {
+    await navigate(category + "?sede=" + slug);
+    await verify(slug, state, mobile, name);
+    await waitFor(`document.cookie.includes("sjt-sede-v1=${slug}")`);
+    await evaluate(`document.querySelector('main a[href="/producto/sjt-test?sede=${slug}"]').click()`);
+    await waitFor(`location.pathname === "${product}"`);
+    await verify(slug, state, mobile, name);
+    if (!enabled) {
+      const message = await evaluate(`new URL(document.querySelector('main a[href^="https://wa.me/"]').href).searchParams.get("text")`);
+      assert.ok(message.includes("SJT sintético"));
+      assert.ok(message.includes(({ "sjt-test": "precio y disponibilidad", beta: "condiciones", gamma: "alternativas" })[slug]));
+    }
+    console.log("Chromium branch OK", slug);
+  }
+
+  await evaluate(`${selector}.value = "beta"; ${selector}.dispatchEvent(new Event("change", { bubbles: true }))`);
+  await verify("beta", "Disponible bajo pedido", "51900000002", "Beta");
+  await evaluate("history.back()");
+  await verify("gamma", "No disponible en esta sede", "51900000001", "Gamma");
+  await evaluate("history.forward()");
+  await verify("beta", "Disponible bajo pedido", "51900000002", "Beta");
+  await call("Page.reload");
+  await delay(600);
+  await verify("beta", "Disponible bajo pedido", "51900000002", "Beta");
+  await navigate(product);
+  await verify("beta", "Disponible bajo pedido", "51900000002", "Beta");
+  await evaluate(`document.querySelector('a[href="/producto/relacionado?sede=beta"]').click()`);
+  await waitFor('location.pathname === "/producto/relacionado"');
+  await verify("beta", "Disponibilidad por confirmar", "51900000002", "Beta");
+  await waitFor('document.querySelector("main").textContent.includes("Imagen no disponible")');
+  for (const slug of ["oculta", "invalida", "sin-canal", "futura"]) {
+    await navigate(product + "?sede=" + slug);
+    await verify(["oculta","invalida"].includes(slug) ? "" : slug,
+      slug === "futura" ? "Próximamente" : "Disponibilidad por confirmar");
+  }
+  console.log("Chromium context, history, related, invalid and offline branches OK");
 } finally {
   browser.kill();
 }

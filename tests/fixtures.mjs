@@ -11,23 +11,38 @@ try {
     await sharp({ create: { width: 120, height: 40, channels: 3, background: "#ddd" } })
       .png().toFile("public" + logo + suffix + ".png");
   }
-  const sede = await prisma.sede.create({
-    data: { id: "test-branch", nombre: "Sede sintética", slug: "sjt-test", direccion: "Solo pruebas", telefono: "" },
-  });
-  await prisma.contacto.create({
-    data: { id: "test-contact", nombre: "Contacto sintético", whatsapp: "900 000 001" },
-  });
-  await prisma.sede.create({
-    data: { nombre: "Sin canal", slug: "sin-canal", direccion: "Solo pruebas", telefono: "900000002", orden: 10 },
-  });
+  await prisma.contacto.createMany({ data: [
+    { id: "shared", nombre: "Contacto sintético", whatsapp: "51900000001" },
+    { id: "other", nombre: "Segundo", whatsapp: "51900000002" },
+  ] });
+  const branches = [
+    { slug: "sjt-test", nombre: "Sede sintética", contactoId: "shared" },
+    { slug: "beta", nombre: "Beta", contactoId: "other" },
+    { slug: "gamma", nombre: "Gamma", contactoId: "shared" },
+    { slug: "sin-canal", nombre: "Sin canal", telefono: "900000002" },
+    { slug: "oculta", nombre: "Sede privada", contactoId: "other", activa: false },
+    { slug: "futura", nombre: "Futura", contactoId: "other", esProximamente: true },
+  ];
+  await prisma.sede.createMany({ data: branches.map((row, orden) => ({
+    id: row.slug, orden, direccion: "Solo pruebas", telefono: "", horario: "Horario inicial", ...row,
+  })) });
+  const category = await prisma.categoria.create({ data: { nombre: "Prueba", slug: "maderas-en-tablones" } });
+  await prisma.categoria.create({ data: { nombre: "Otra categoría", slug: "otra", orden: 2 } });
   await prisma.producto.create({
     data: {
       nombre: "SJT sintético", slug: "sjt-test", descripcion: "Solo pruebas",
-      imagenUrl: logo + ".png", destacado: true,
-      categoria: { create: { nombre: "Prueba", slug: "maderas-en-tablones" } },
-      sedes: { create: { sedeId: sede.id, estado: "DISPONIBLE" } },
+      imagenUrl: logo + ".png", destacado: true, categoriaId: category.id,
+      sedes: { create: [
+        { sedeId: "sjt-test", estado: "DISPONIBLE" },
+        { sedeId: "beta", estado: "A_PEDIDO" },
+        { sedeId: "gamma", estado: "NO_DISPONIBLE" },
+      ] },
     },
   });
+  await prisma.producto.create({ data: {
+    nombre: "Relacionado", slug: "relacionado", descripcion: "Sin inventario",
+    categoriaId: category.id, imagenUrl: "",
+  } });
 } finally {
   await prisma.$disconnect();
 }

@@ -1,5 +1,7 @@
 """Pruebas de usuarios y, con --smoke, compilación independiente de SJT."""
 import argparse
+import sqlite3
+from contextlib import closing
 from html.parser import HTMLParser
 from http.client import HTTPConnection
 import os
@@ -18,7 +20,20 @@ PROJECT = Path(__file__).resolve().parents[1]
 
 def run(args, cwd, env):
     print("+", *args, flush=True)
-    subprocess.run(args, cwd=cwd, env=env, check=True)
+    if args[:2] not in (["node", "tests/admin-e2e.mjs"], ["node", "tests/cart-browser.mjs"]):
+        subprocess.run(args, cwd=cwd, env=env, check=True)
+        return
+    browser = subprocess.Popen(args, cwd=cwd, env=env, start_new_session=True)
+    try:
+        code = browser.wait(timeout=240)
+        if code:
+            raise subprocess.CalledProcessError(code, args)
+    finally:
+        try:
+            os.killpg(browser.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        browser.wait()
 
 
 def isolated(root):
@@ -44,7 +59,9 @@ def initialize(app, root, env):
     (root / "schema.prisma").write_text(schema)
     prisma = ["node", str(app / "node_modules/prisma/build/index.js")]
     run([*prisma, "validate"], root, env)
-    if os.path.lexists(db) or env["DATABASE_URL"] != "file:" + str(db):
+    if (root.parent != Path("/tmp") or root.resolve() != root or not root.name.startswith("sjt-test-")
+            or (root / ".synthetic").read_text() != "SJT-test-v1"
+            or os.path.lexists(db) or env["DATABASE_URL"] != "file:" + str(db)):
         raise RuntimeError("Solo se inicializan bases nuevas")
     run([*prisma, "db", "push", "--skip-generate"], root, env)
     if db.resolve() != db or not db.is_file() or db.stat().st_nlink != 1:
@@ -65,10 +82,10 @@ def copy_sources(app):
               "prisma/seed.ts", "next-env.d.ts", "next.config.ts", "postcss.config.mjs",
               "tailwind.config.ts", "eslint.config.mjs", "scripts/backup.ts",
               "tests/usuarios.test.ts", "tests/fixtures.mjs", "scripts/verify-phase1.py"]
-    # Fuentes nuevas revisadas, todavía sin commit en Fase 2.
+    # Incluye fuentes nuevas durante la validación previa al commit.
     files = sorted(set(files + [
-        "tests/cart-browser.mjs", "tests/commercial.test.ts", "src/cotizacion/components/CartAction.tsx",
-        "src/shared/components/Commercial.tsx", "src/shared/lib/commercial.ts",
+        "tests/cart-browser.mjs", "tests/admin-e2e.mjs", "tests/commercial.test.ts", "src/cotizacion/components/CartAction.tsx",
+        "src/shared/components/Commercial.tsx", "src/shared/lib/commercial.ts", "src/shared/lib/directory.ts",
     ]))
     for name in files:
         source = PROJECT / name
@@ -108,6 +125,70 @@ class PageText(HTMLParser):
             self.parts.append(data)
 
 
+def run_admin_e2e(app, port, env):
+    chromium = os.environ.get("SJT_CHROMIUM")
+    if not chromium:
+        print("Chromium OMITIDO (SJT_CHROMIUM ausente)")
+        return
+    admin_email = "admin@example.invalid"
+    admin_password = "AdminPass_" + secrets.token_hex(8)
+    (app / "tests/create-admin.mjs").write_text(
+        "import { prisma } from '../src/shared/lib/prisma.ts';\n"
+        "import bcrypt from 'bcryptjs';\n"
+        "const hash = await bcrypt.hash(process.env.ADMIN_PASSWORD, 12);\n"
+        "await prisma.usuario.create({data:{email:process.env.ADMIN_EMAIL,nombre:'Admin Sintetico',passwordHash:hash,rol:'ADMIN',activo:true}});\n"
+        "await prisma.$disconnect();\n"
+    )
+    run(["node", "--import", "tsx", "tests/create-admin.mjs"], app,
+        {**env, "ADMIN_EMAIL": admin_email, "ADMIN_PASSWORD": admin_password})
+    # NextURL normalizes loopback addresses to localhost. Keep cookies on one host.
+    origin = f"http://localhost:{port}"
+    admin_env = dict(env)
+    admin_env.update(SJT_CHROMIUM=chromium, AUTH_URL=origin, ADMIN_EMAIL=admin_email, ADMIN_PASSWORD=admin_password)
+    run(["node", "tests/admin-e2e.mjs"], app, admin_env)
+    con = sqlite3.connect(str(Path(env["SJT_DATA_ROOT"]) / "prod.db"))
+    contacts = con.execute("select id,nombre,whatsapp,activo from contactos order by nombre").fetchall()
+    sedes = con.execute(
+        "select s.nombre,s.telefono,s.horario,c.whatsapp,c.activo "
+        "from sedes s left join contactos c on c.id=s.contactoId order by s.nombre"
+    ).fetchall()
+    con.close()
+
+    names = [c[1] for c in contacts]
+    assert "Contacto Alfa" in names and "Contacto Beta" in names
+    beta = [c for c in contacts if c[1] == "Contacto Beta"][0]
+    assert beta[2] == "51900000303" and beta[3] == 1
+    alfa = [c for c in contacts if c[1] == "Contacto Alfa"][0]
+    assert alfa[3] == 0
+    sede_rows = {s[0]: s for s in sedes}
+    assert sede_rows["Sede Uno"][3:] == ("51900000101", 0)
+    assert sede_rows["Sede Dos"][3] == "51900000303"
+    assert sede_rows["Sede Tres"][3] == "51900000101"
+    # Server Action protection: associated contact must not be deleted.
+    (app / "tests/delete-contact-check.mjs").write_text(
+        "import assert from 'node:assert/strict';\n"
+        "import { prisma } from '../src/shared/lib/prisma.ts';\n"
+        "import { createRequire } from 'node:module';\n"
+        "const load = createRequire(import.meta.url);\n"
+        "const key = load.resolve('../src/admin/auth/auth'); load(key);\n"
+        "const admin = await prisma.usuario.findUniqueOrThrow({where:{email:'admin@example.invalid'}});\n"
+        "load.cache[key].exports = {auth: async () => ({user:{id:admin.id}})};\n"
+        "const {deleteContacto} = await import('../src/admin/contactos/actions.ts');\n"
+        "const beta = await prisma.contacto.findFirst({ where: { nombre: 'Contacto Beta' } });\n"
+        "assert.ok(beta);\n"
+        "const result = await deleteContacto(beta.id);\n"
+        "assert.match(result.message, /^Reasigna o desvincula/);\n"
+        "assert.equal(result.ok, false);\n"
+        "const still = await prisma.contacto.findUnique({ where: { id: beta.id } });\n"
+        "assert.ok(still);\n"
+        "await prisma.$disconnect();\n"
+        "console.log('DELETE_ACTION_PROTECTED_OK');\n"
+    )
+    run(["node", "--import", "tsx", "tests/delete-contact-check.mjs"], app, env)
+    print("ADMIN_E2E_DB_OK")
+    print("ADMIN_E2E_PASS", flush=True)
+
+
 def http_tests(app, port, env):
     server = subprocess.Popen(["yarn", "start", "--hostname", "127.0.0.1", "--port", str(port)],
                               cwd=app, env=env, start_new_session=True)
@@ -140,7 +221,7 @@ def http_tests(app, port, env):
         for path, code, target, marker in routes:
             conn = HTTPConnection("127.0.0.1", port, timeout=20)
             try:
-                conn.request("GET", path)
+                conn.request("GET", path, headers={"Cookie": "sjt-sede-v1=sjt-test"})
                 response = conn.getresponse()
                 location = urlsplit(response.getheader("Location", ""))
                 body = response.read().decode()
@@ -194,8 +275,12 @@ def http_tests(app, port, env):
                     conn.close()
         if failures:
             raise RuntimeError(", ".join(failures))
+        observe_changes(port, env)
         if os.environ.get("SJT_CHROMIUM"):
             run(["node", "tests/cart-browser.mjs", os.environ["SJT_CHROMIUM"]], app, env)
+            run_admin_e2e(app, port, env)
+        else:
+            print("Chromium OMITIDO (SJT_CHROMIUM ausente)")
     finally:
         if server.poll() is None:
             os.killpg(server.pid, signal.SIGTERM)
@@ -207,8 +292,76 @@ def http_tests(app, port, env):
         print("Servidor temporal detenido", flush=True)
 
 
+def observe_changes(port, env):
+    # Same server and same URLs before and after independent committed changes.
+    root = Path(env["TMPDIR"])
+    db = root / "runtime/prod.db"
+    if (root.parent != Path("/tmp") or not root.name.startswith("sjt-test-")
+            or db.resolve() != db or db.stat().st_nlink != 1
+            or (root / ".synthetic").read_text() != "SJT-test-v1"
+            or env["DATABASE_URL"] != "file:" + str(db)):
+        raise RuntimeError("Only the disposable smoke database may change")
+
+    def fetch(path, expected=200):
+        conn = HTTPConnection("127.0.0.1", port, timeout=20)
+        try:
+            conn.request("GET", path)
+            response = conn.getresponse()
+            page = PageText()
+            page.feed(response.read().decode())
+            page.close()
+            if response.status != expected or "Sede privada" in page.parts:
+                raise RuntimeError("Unexpected page " + path)
+            return " ".join(page.parts), [h for h in page.links if h.startswith("https://wa.me/")]
+        finally:
+            conn.close()
+
+    def verify(number, schedule, state):
+        page, links = fetch("/sedes/sjt-test")
+        product, actions = fetch("/producto/sjt-test?sede=sjt-test")
+        if schedule not in page or state not in product:
+            raise RuntimeError("Stale hours or stock")
+        if not links or any(not h.startswith("https://wa.me/" + number + "?") for h in links + actions):
+            raise RuntimeError("Stale recipient")
+
+    with closing(sqlite3.connect(db.as_uri() + "?mode=rw", uri=True)) as conn:
+        conn.execute("PRAGMA foreign_keys=ON")
+        if conn.execute("SELECT count(*) FROM sedes WHERE id='sjt-test'").fetchone() != (1,):
+            raise RuntimeError("Wrong fixture")
+        verify("51900000001", "Horario inicial", "Disponible")
+        with conn:
+            conn.execute("UPDATE contactos SET whatsapp='51900000003' WHERE id='shared'")
+            conn.execute("UPDATE sedes SET horario='Horario actualizado' WHERE id='sjt-test'")
+            conn.execute("UPDATE producto_sedes SET estado='A_PEDIDO' WHERE sedeId='sjt-test'")
+        verify("51900000003", "Horario actualizado", "Disponible bajo pedido")
+        if "51900000003" not in str(fetch("/sedes/gamma")[1]):
+            raise RuntimeError("Shared contact stale")
+        with conn:
+            conn.execute("UPDATE contactos SET activo=0 WHERE id='shared'")
+        if fetch("/sedes/gamma")[1] or fetch("/sedes/sjt-test")[1]:
+            raise RuntimeError("Inactive contact exposed")
+        with conn:
+            conn.execute("UPDATE sedes SET contactoId='other' WHERE id='sjt-test'")
+        verify("51900000002", "Horario actualizado", "Disponible bajo pedido")
+        with conn:
+            conn.execute("UPDATE sedes SET activa=0 WHERE id='sjt-test'")
+        if fetch("/producto/sjt-test?sede=sjt-test")[1]:
+            raise RuntimeError("Inactive branch exposed")
+        with conn:
+            conn.execute("UPDATE contactos SET activo=1, whatsapp='51900000001' WHERE id='shared'")
+            conn.execute("UPDATE sedes SET activa=1, contactoId='shared', horario='Horario inicial' WHERE id='sjt-test'")
+            conn.execute("UPDATE producto_sedes SET estado='DISPONIBLE' WHERE sedeId='sjt-test'")
+        verify("51900000001", "Horario inicial", "Disponible")
+        for slug in ["futura", "oculta", "sin-canal", "missing"]:
+            if fetch("/producto/sjt-test?sede=" + slug)[1]:
+                raise RuntimeError("Unexpected destination " + slug)
+        if "Filtros inválidos" not in fetch("/catalogo/maderas-en-tablones?espesorMin=1mm")[0]:
+            raise RuntimeError("Malformed filter")
+        print("Cache, shared contact, reassignment, hours, activity, stock, filters OK", flush=True)
+
+
 def smoke(root, env, flag):
-    env.update(QUOTATIONS_ENABLED=flag, SJT_BRANCH_CONTACTS='[["test-branch","test-contact"]]')
+    env["QUOTATIONS_ENABLED"] = flag
     app = root / "app"
     app.mkdir()
     copy_sources(app)
@@ -240,6 +393,10 @@ def smoke(root, env, flag):
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("Se requieren aserciones de Python")
+    if os.environ.get("SJT_CHROMIUM"):
+        os.environ["SJT_CHROMIUM"] = str(Path(os.environ["SJT_CHROMIUM"]).resolve(strict=True))
     parser = argparse.ArgumentParser()
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--quotations", choices=["true", "false"], default="false")
