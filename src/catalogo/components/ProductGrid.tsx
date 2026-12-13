@@ -3,15 +3,9 @@ import { ProductCard, ProductCardData } from "./ProductCard";
 
 interface ProductGridProps {
   productos: ProductCardData[];
-  activeSede: {
-    id: string;
-    nombre: string;
-    slug: string;
-    esProximamente: boolean;
-  };
 }
 
-export function ProductGrid({ productos, activeSede }: ProductGridProps) {
+export function ProductGrid({ productos }: ProductGridProps) {
   if (productos.length === 0) {
     return (
       <div className="w-full py-16 px-6 text-center bg-surface-container-lowest border-2 border-outline-variant">
@@ -31,7 +25,6 @@ export function ProductGrid({ productos, activeSede }: ProductGridProps) {
         <ProductCard
           key={producto.id}
           producto={producto}
-          activeSede={activeSede}
         />
       ))}
     </div>

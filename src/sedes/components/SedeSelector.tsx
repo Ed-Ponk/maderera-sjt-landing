@@ -1,8 +1,8 @@
 "use client";
 
-import { useSedeStore } from "@/sedes/store/useSedeStore";
+import { useCommercial } from "@/shared/components/Commercial";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { useEffect } from "react";
+
 import { MapPin, ChevronDown } from "lucide-react";
 import { SedeOption } from "@/shared/lib/types";
 
@@ -15,22 +15,8 @@ export function SedeSelector({ sedes, withLabel = false }: SedeSelectorProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { activeSedeSlug, setActiveSedeSlug } = useSedeStore();
-
-  const currentSedeFromUrl = searchParams.get("sede") || activeSedeSlug || "";
-  const validSlugs = new Set(sedes.map((s) => s.slug));
-  const effectiveSedeSlug = validSlugs.has(currentSedeFromUrl)
-    ? currentSedeFromUrl
-    : (sedes[0]?.slug ?? "");
-
-  useEffect(() => {
-    if (effectiveSedeSlug !== activeSedeSlug) {
-      setActiveSedeSlug(effectiveSedeSlug);
-    }
-  }, [effectiveSedeSlug, activeSedeSlug, setActiveSedeSlug]);
-
+  const { selected } = useCommercial();
   const handleChange = (newSlug: string) => {
-    setActiveSedeSlug(newSlug);
     const params = new URLSearchParams(searchParams.toString());
     params.set("sede", newSlug);
     router.push(`${pathname}?${params.toString()}`);
@@ -47,11 +33,12 @@ export function SedeSelector({ sedes, withLabel = false }: SedeSelectorProps) {
         <MapPin className="w-5 h-5 text-accent-deep shrink-0" />
         <div className="relative">
           <select
-            value={effectiveSedeSlug}
+            value={selected?.slug ?? ""}
             onChange={(e) => handleChange(e.target.value)}
             className="appearance-none bg-surface-container-lowest border-2 border-outline-variant text-on-surface font-mono text-sm font-semibold py-2 pl-3 pr-9 focus:outline-none focus:border-secondary cursor-pointer transition-colors"
             aria-label="Seleccionar Sede"
           >
+            <option value="" disabled>Elegir sede</option>
             {sedes.map((sede) => (
               <option key={sede.id} value={sede.slug}>
                 Sede {sede.nombre} {sede.esProximamente ? "(Próximamente)" : ""}

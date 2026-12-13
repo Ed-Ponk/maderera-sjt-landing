@@ -6,7 +6,8 @@ import { ProductGrid } from "@/catalogo/components/ProductGrid";
 import { CategoryNav } from "@/catalogo/components/CategoryNav";
 import { ProductFilters } from "@/catalogo/components/ProductFilters";
 import { SedeSelector } from "@/sedes/components/SedeSelector";
-import { getDefaultSede } from "@/sedes/lib/default-sede";
+import { publicDirectory, inventorySelect } from "@/shared/lib/directory";
+import { dimensions } from "@/shared/lib/commercial";
 import { toAbsoluteUrl } from "@/shared/lib/site-url";
 import { JsonLd } from "@/shared/components/JsonLd";
 import type { Metadata } from "next";
@@ -72,7 +73,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function CategoryPage({ params, searchParams }: PageProps) {
   const { categorySlug } = await params;
   const {
-    sede: sedeSlug = "talara",
     madera,
     espesorMin,
     espesorMax,
@@ -91,66 +91,16 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
     notFound();
   }
 
-  // 2. Obtener la Sede activa seleccionada (solo sedes visibles en el sitio)
-  const activeSedeBD =
-    (await prisma.sede.findUnique({
-      where: { slug: sedeSlug, activa: true },
-    })) ||
-    (await getDefaultSede());
-
-  if (!activeSedeBD) {
-    notFound();
+  const { sedes } = await publicDirectory();
+  const espesorMm = dimensions(espesorMin, espesorMax);
+  const anchoMm = dimensions(anchoMin, anchoMax);
+  const largoMm = dimensions(largoMin, largoMax);
+  if (espesorMm === null || anchoMm === null || largoMm === null ||
+      (madera !== undefined && (typeof madera !== "string" || madera.length > 100))) {
+    return <main className="p-8">Filtros inválidos. <a href={"/catalogo/" + categoria.slug}>Limpiar filtros</a></main>;
   }
-
-  const activeSede = {
-    selected: !!activeSedeBD && (await searchParams).sede === activeSedeBD.slug,
-    id: activeSedeBD.id,
-    nombre: activeSedeBD.nombre,
-    slug: activeSedeBD.slug,
-    esProximamente: activeSedeBD.esProximamente,
-  };
-
-  // 2b. Todas las sedes para el filtro de sede del catálogo
-  const sedesBD = await prisma.sede.findMany({
-    where: { activa: true },
-    orderBy: [{ orden: "asc" }, { nombre: "asc" }],
-  });
-
-  const sedes = sedesBD.map((s) => ({
-    id: s.id,
-    nombre: s.nombre,
-    slug: s.slug,
-    esProximamente: s.esProximamente,
-  }));
-
-  // 3. Construir la clausula where para productos
   const where: Prisma.ProductoWhereInput = {
-    categoriaId: categoria.id,
-    ...(madera ? { tipoMadera: { equals: madera } } : {}),
-    ...(espesorMin || espesorMax
-      ? {
-          espesorMm: {
-            gte: espesorMin ? parseFloat(espesorMin) : undefined,
-            lte: espesorMax ? parseFloat(espesorMax) : undefined,
-          },
-        }
-      : {}),
-    ...(anchoMin || anchoMax
-      ? {
-          anchoMm: {
-            gte: anchoMin ? parseFloat(anchoMin) : undefined,
-            lte: anchoMax ? parseFloat(anchoMax) : undefined,
-          },
-        }
-      : {}),
-    ...(largoMin || largoMax
-      ? {
-          largoMm: {
-            gte: largoMin ? parseFloat(largoMin) : undefined,
-            lte: largoMax ? parseFloat(largoMax) : undefined,
-          },
-        }
-      : {}),
+    categoriaId: categoria.id, tipoMadera: madera || undefined, espesorMm, anchoMm, largoMm,
   };
 
   // 4. Ejecutar la consulta de productos con Prisma incluyendo sedes filtradas
@@ -158,9 +108,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
     where,
     include: {
       categoria: true,
-      sedes: {
-        where: { sedeId: activeSede.id },
-      },
+      sedes: inventorySelect,
     },
     orderBy: { nombre: "asc" },
   });
@@ -193,7 +141,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
     humedad: p.humedad,
     medidasDisplay: p.medidasDisplay,
     sedes: p.sedes.map((s) => ({
-      id: s.id,
+      slug: s.sede.slug,
       estado: s.estado,
     })),
   }));
@@ -231,7 +179,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
             </p>
           </div>
           <span className="font-sans font-bold uppercase text-sm tracking-wide bg-primary text-on-primary px-4 py-2 shadow-plate shrink-0">
-            Sede {activeSede.nombre} {activeSede.esProximamente ? "— Próximamente" : ""}
+            Elegir sede
           </span>
         </div>
 
@@ -246,7 +194,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
         </Suspense>
 
         {/* Grid de Productos */}
-        <ProductGrid productos={productos} activeSede={activeSede} />
+        <ProductGrid productos={productos} />
       </section>
     </main>
   );

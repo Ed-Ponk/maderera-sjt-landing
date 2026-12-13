@@ -1,3 +1,5 @@
+import { categories, inventorySelect } from "@/shared/lib/directory";
+import { BranchLink } from "@/shared/components/Commercial";
 import Link from "next/link";
 import Image from "next/image";
 import type { Metadata } from "next";
@@ -11,9 +13,6 @@ import { getContentImages } from "@/admin/content/content";
 
 const HERO_FALLBACK =
   "https://images.unsplash.com/photo-1472851294608-062f824d29cc?w=1600&q=80";
-
-const SEDE_IMG_FALLBACK =
-  "https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=900&q=80";
 
 const CATEGORIES = [
   {
@@ -51,11 +50,11 @@ const CATEGORIES = [
 export const metadata: Metadata = {
   title: "Inicio | Maderera San Judas Tadeo",
   description:
-    "Aserradero y depósito de madera en el norte del Perú: tablones, triplays y acabados con especificaciones reales y stock verificado por sede en Talara, Paita y Chiclayo.",
+    "Aserradero y depósito de madera en el norte del Perú: tablones, triplays y acabados con especificaciones reales y disponibilidad por sede en Talara, Paita y Chiclayo.",
   openGraph: {
     title: "Inicio | Maderera San Judas Tadeo",
     description:
-      "Aserradero y depósito de madera en el norte del Perú: especificaciones reales y stock verificado por sede en Talara, Paita y Chiclayo.",
+      "Aserradero y depósito de madera en el norte del Perú: especificaciones reales y disponibilidad por sede en Talara, Paita y Chiclayo.",
     url: "/",
     siteName: "Maderera San Judas Tadeo",
     locale: "es_PE",
@@ -92,25 +91,13 @@ export default async function HomePage() {
     orderBy: [{ orden: "asc" }, { nombre: "asc" }],
   });
 
-  const activeSede = sedes[0]
-    ? {
-        id: sedes[0].id,
-        nombre: sedes[0].nombre,
-        slug: sedes[0].slug,
-        esProximamente: sedes[0].esProximamente,
-      }
-    : null;
-
-  const destacadosBD = activeSede
-    ? await prisma.producto.findMany({
-        where: { destacado: true },
-        include: {
-          sedes: { where: { sedeId: activeSede.id } },
-        },
-        orderBy: [{ destacado: "desc" }, { nombre: "asc" }],
-        take: 8,
-      })
-    : [];
+  const lines = await categories();
+  const destacadosBD = await prisma.producto.findMany({
+    where: { destacado: true },
+    include: { sedes: inventorySelect },
+    orderBy: { nombre: "asc" },
+    take: 8,
+  });
 
   const destacados = destacadosBD.map((p) => ({
     id: p.id,
@@ -125,7 +112,7 @@ export default async function HomePage() {
     humedad: p.humedad,
     medidasDisplay: p.medidasDisplay,
     sedes: p.sedes.map((s) => ({
-      id: s.id,
+      slug: s.sede.slug,
       estado: s.estado,
     })),
   }));
@@ -155,26 +142,26 @@ export default async function HomePage() {
             </h1>
             <p className="mt-8 text-lg text-on-surface-variant leading-relaxed max-w-md">
               Tablones, triplays y acabados con especificaciones reales —
-              densidad, humedad y medidas — y stock verificado en cada sede.
+              densidad, humedad y medidas — y disponibilidad en cada sede.
               Consulte precios y disponibilidad por sede.
             </p>
             <div className="mt-10 flex flex-wrap items-center gap-4">
-              <Link
-                href="/catalogo/maderas-en-tablones"
+              <BranchLink
+                href="/catalogo"
                 className="inline-flex items-center gap-3 bg-secondary text-on-secondary font-display text-xl uppercase tracking-wide px-8 py-4 shadow-plate hover:brightness-95 transition-[filter]"
               >
                 Ver Catálogo
                 <ArrowRight className="w-5 h-5" />
-              </Link>
-              <Link
-                href="/sedes/talara"
+              </BranchLink>
+              <BranchLink
+                href="/sedes"
                 className="inline-flex items-center gap-2 border-2 border-primary text-primary font-display text-xl uppercase tracking-wide px-8 py-[14px] hover:bg-primary hover:text-on-primary transition-colors"
               >
                 Nuestras Sedes
-              </Link>
+              </BranchLink>
             </div>
             <p className="mt-8 font-mono text-xs uppercase tracking-widest text-on-surface-variant">
-              Stock verificado por sede · Despacho a obra y taller
+              Disponibilidad por sede · Despacho a obra y taller
             </p>
           </div>
         </div>
@@ -189,7 +176,7 @@ export default async function HomePage() {
             className="object-cover"
           />
           <div className="absolute top-5 right-5 bg-secondary text-on-secondary font-sans font-bold uppercase text-base tracking-wide px-4 py-2 rotate-1 shadow-plate">
-            Stock verificado por sede
+            Disponibilidad por sede
           </div>
           <div className="absolute inset-x-0 bottom-0">
             <MeasureTape label="TABLÓN CACHIMBO 2&quot; x 8&quot; x 10'" className="w-full h-[72px] block" />
@@ -197,11 +184,11 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 2. Categorías — Tres líneas de trabajo */}
+      {/* 2. Categorías — Líneas de trabajo */}
       <section className="max-w-container-max mx-auto px-gutter py-20 md:py-28">
         <div className="mb-12 md:mb-16">
           <h2 className="font-display text-4xl md:text-6xl uppercase tracking-wide text-primary">
-            Tres líneas de trabajo, un solo patio
+            Líneas de trabajo, un solo patio
           </h2>
           <p className="mt-4 text-lg text-on-surface-variant max-w-2xl leading-relaxed">
             Del aserradero al depósito: cada línea procesa su material, mide su
@@ -210,24 +197,27 @@ export default async function HomePage() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {CATEGORIES.map((cat) => {
+          {lines.map(line => {
+            const art = CATEGORIES.find(c => c.href === "/catalogo/" + line.slug);
+            const cat = { ...CATEGORIES[0], ...art, href: "/catalogo/" + line.slug,
+              title: line.nombre, line: line.descripcion ?? art?.line ?? "", tag: art?.tag ?? line.nombre };
             const Icon = cat.icon;
-            const catImg = content[cat.contentKey] ?? cat.img;
+            const catImg = art && (content[cat.contentKey] ?? cat.img);
             return (
-              <Link
+              <BranchLink
                 key={cat.href}
                 href={cat.href}
                 className={`${cat.span} group relative overflow-hidden border-2 border-outline-variant bg-surface-container-lowest shadow-plate hover:border-secondary transition-colors`}
               >
                 <div className="relative h-56 md:h-72 overflow-hidden">
-                  <Image
+                  {catImg && <Image
                     src={catImg}
                     alt=""
                     fill
                     sizes="(max-width: 1024px) 100vw, 50vw"
                     className="object-cover transition-transform duration-700 group-hover:scale-105"
                     aria-hidden
-                  />
+                  />}
                   <div className="absolute top-4 left-4 bg-background text-primary font-sans font-bold uppercase text-sm tracking-wide px-3 py-1.5 border border-outline-variant shadow-sm">
                     {cat.tag}
                   </div>
@@ -245,18 +235,17 @@ export default async function HomePage() {
                     <Icon className="w-6 h-6" strokeWidth={1.75} />
                   </div>
                 </div>
-              </Link>
+              </BranchLink>
             );
           })}
         </div>
       </section>
 
       {/* 3. Destacados — La vitrina del patio */}
-      {destacados.length > 0 && activeSede && (
+      {destacados.length > 0 && (
         <section className="max-w-container-max mx-auto px-gutter py-20 md:py-28">
           <RelatedProducts
             productos={destacados}
-            activeSede={activeSede}
             titulo="Productos Destacados"
             tituloClassName="text-4xl md:text-6xl"
           />
@@ -310,19 +299,19 @@ export default async function HomePage() {
               acabados en la costa norte del Perú.
             </p>
           </div>
-          <Link
-            href="/sedes/talara"
+          <BranchLink
+            href="/sedes"
             className="inline-flex items-center gap-2 border-2 border-primary text-primary font-display text-lg uppercase tracking-wide px-6 py-3 hover:bg-primary hover:text-on-primary transition-colors shrink-0"
           >
             Ver Ubicaciones
             <ArrowRight className="w-4 h-4" />
-          </Link>
+          </BranchLink>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {sedes.map((s) => {
             const operativa = !s.esProximamente;
-            const img = s.imagenes[0]?.url ?? s.imagenUrl ?? SEDE_IMG_FALLBACK;
+            const img = s.imagenes[0]?.url ?? s.imagenUrl;
             return (
             <div
               key={s.id}
@@ -333,14 +322,14 @@ export default async function HomePage() {
               }`}
             >
               <div className="relative h-48 overflow-hidden border-b-2 border-primary">
-                <Image
+                {img && <Image
                   src={img}
                   alt=""
                   fill
                   sizes="(max-width: 768px) 100vw, 33vw"
                   className="object-cover"
                   aria-hidden
-                />
+                />}
               </div>
               <div className="p-6 md:p-8 flex flex-col gap-4 flex-grow">
                 <div className="flex items-center justify-between gap-3">

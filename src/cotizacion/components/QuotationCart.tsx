@@ -1,53 +1,23 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useCartStore } from "@/cotizacion/store/useCartStore";
-import { useSedeStore } from "@/sedes/store/useSedeStore";
-import {
-  generateWhatsAppLink,
-  formatWhatsAppNumber,
-  WHATSAPP_NUMBERS,
-} from "@/cotizacion/lib/whatsapp";
-import { ActiveSedeInfo } from "@/shared/lib/types";
+import { useCommercial } from "@/shared/components/Commercial";
+import { generateWhatsAppLink } from "@/cotizacion/lib/whatsapp";
 import { ShoppingBag, X, Plus, Minus, Trash2, Send } from "lucide-react";
 
-interface QuotationCartProps {
-  sedes: ActiveSedeInfo[];
-  contactos: { nombre: string; whatsapp: string }[];
-}
-
-export function QuotationCart({ sedes, contactos }: QuotationCartProps) {
+export function QuotationCart() {
   const [isOpen, setIsOpen] = useState(false);
-
-  const recipientOptions = useMemo(() => {
-    if (contactos.length > 0) {
-      return contactos.map((c) => ({
-        number: c.whatsapp.replace(/\D/g, ""),
-        label: `${c.nombre} — ${formatWhatsAppNumber(c.whatsapp)}`,
-      }));
-    }
-    return WHATSAPP_NUMBERS.map((n) => ({
-      number: n,
-      label: formatWhatsAppNumber(n),
-    }));
-  }, [contactos]);
-
-  const [selectedNumber, setSelectedNumber] = useState(
-    () => recipientOptions[0]?.number ?? ""
-  );
+  const { selected: activeSede } = useCommercial();
   const { items, updateQuantity, removeItem, clearCart } =
     useCartStore();
-  const { activeSedeSlug } = useSedeStore();
+
 
   // Use the same Zustand snapshot as the list, including during SSR hydration.
   const totalItems = items.reduce((total, item) => total + item.cantidad, 0);
 
-  // Encontrar la información de la sede activa
-  const activeSede =
-    sedes.find((s) => s.nombre.toLowerCase() === activeSedeSlug.toLowerCase()) ||
-    sedes[0] || { nombre: "Talara", esProximamente: false };
-
-  const whatsappUrl = generateWhatsAppLink(activeSede, items, selectedNumber);
+  const whatsappUrl = activeSede?.mobile
+    ? generateWhatsAppLink(activeSede, items, activeSede.mobile) : null;
 
   return (
     <>
@@ -77,8 +47,8 @@ export function QuotationCart({ sedes, contactos }: QuotationCartProps) {
                   Ticket de Corte
                 </h2>
                 <p className="mt-1 font-mono text-xs uppercase tracking-widest text-on-primary-container">
-                  Sede: {activeSede.nombre}
-                  {activeSede.esProximamente ? " — Próximamente" : ""}
+                  Sede: {activeSede?.nombre ?? "Sin seleccionar"}
+                  {activeSede?.esProximamente ? " — Próximamente" : ""}
                 </p>
               </div>
               <button
@@ -164,25 +134,8 @@ export function QuotationCart({ sedes, contactos }: QuotationCartProps) {
                   </button>
                 </div>
 
-                {recipientOptions.length > 1 && (
-                  <label className="flex items-center justify-between gap-3 font-mono text-xs uppercase tracking-widest text-on-surface-variant">
-                    <span>Enviar a:</span>
-                    <select
-                      value={selectedNumber}
-                      onChange={(e) => setSelectedNumber(e.target.value)}
-                      className="border-2 border-outline-variant bg-surface-container-lowest text-on-surface font-mono text-sm normal-case tracking-normal px-2 py-1 cursor-pointer"
-                      aria-label="Número de WhatsApp para la cotización"
-                    >
-                      {recipientOptions.map((o) => (
-                        <option key={o.number} value={o.number}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-
-                {selectedNumber && (
+                {!whatsappUrl && <span>Sin canal comercial para esta selección</span>}
+                {whatsappUrl && (
                   <a
                     href={whatsappUrl}
                     target="_blank"

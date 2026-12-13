@@ -82,14 +82,14 @@ export default async function SedeDetailPage({ params }: SedePageProps) {
     {
       icon: Phone,
       label: "Teléfono",
-      value: sede.telefono,
+      value: sede.telefono || "Por confirmar",
     },
     {
       icon: Clock,
-      label: "Estado de Atención",
+      label: "Horario de atención",
       value: sede.esProximamente
         ? "Próxima apertura"
-        : "Atención presencial y despacho",
+        : sede.horario || "Horario por confirmar",
     },
   ];
 
@@ -100,7 +100,7 @@ export default async function SedeDetailPage({ params }: SedePageProps) {
     name: `Maderera San Judas Tadeo - Sede ${sede.nombre}`,
     url: toAbsoluteUrl(`/sedes/${sede.slug}`),
     image: cover ? toAbsoluteUrl(cover) : undefined,
-    telephone: sede.telefono,
+    telephone: sede.telefono || undefined,
     address: {
       "@type": "PostalAddress",
       streetAddress: sede.direccion,
@@ -145,13 +145,13 @@ export default async function SedeDetailPage({ params }: SedePageProps) {
           </div>
           <p className="text-sm text-on-surface-variant mt-4 max-w-2xl leading-relaxed">
             {sede.esProximamente
-              ? "Próxima apertura física en Chiclayo. Captación de pedidos y distribución directa en coordinación desde Piura."
+              ? "Fecha de apertura por confirmar."
               : `Punto oficial de despacho de madera estructural, triplays y acabados en ${sede.nombre}.`}
           </p>
         </div>
 
         <Link
-          href={`/catalogo/maderas-en-tablones?sede=${sede.slug}`}
+          href={`/catalogo?sede=${encodeURIComponent(sede.slug)}`}
           className="bg-secondary text-on-secondary hover:brightness-95 font-display text-lg uppercase tracking-wide py-3.5 px-6 flex items-center gap-2 shadow-plate transition-[filter] shrink-0"
         >
           <span>Ver productos en {sede.nombre}</span>

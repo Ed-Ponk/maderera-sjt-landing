@@ -1,13 +1,13 @@
 import { notFound } from "next/navigation";
 import Image from "next/image";
-import Link from "next/link";
+import { BranchLink as Link } from "@/shared/components/Commercial";
 import { Suspense } from "react";
 import { prisma } from "@/shared/lib/prisma";
 import { SpecStrip } from "@/catalogo/components/SpecStrip";
 import { ProductDetailCTA } from "@/catalogo/components/ProductDetailCTA";
 import { SedeSelector } from "@/sedes/components/SedeSelector";
 import { RelatedProducts } from "@/catalogo/components/RelatedProducts";
-import { getDefaultSede } from "@/sedes/lib/default-sede";
+import { publicDirectory, inventorySelect } from "@/shared/lib/directory";
 import { toAbsoluteUrl } from "@/shared/lib/site-url";
 import { buildProductTitle } from "@/shared/lib/seo";
 import { JsonLd } from "@/shared/components/JsonLd";
@@ -54,22 +54,20 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
       siteName: "Maderera San Judas Tadeo",
       locale: "es_PE",
       type: "website",
-      images: [{ url: toAbsoluteUrl(producto.imagenUrl), alt: producto.nombre }],
+      images: producto.imagenUrl ? [{ url: toAbsoluteUrl(producto.imagenUrl), alt: producto.nombre }] : [],
     },
   };
 }
 
-export default async function ProductDetailPage({ params, searchParams }: ProductPageProps) {
+export default async function ProductDetailPage({ params }: ProductPageProps) {
   const { productSlug } = await params;
-  const { sede: sedeSlug = "talara" } = await searchParams;
+
 
   const producto = await prisma.producto.findUnique({
     where: { slug: productSlug },
     include: {
       categoria: true,
-      sedes: {
-        include: { sede: true },
-      },
+      sedes: inventorySelect,
     },
   });
 
@@ -77,43 +75,14 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
     notFound();
   }
 
-  const activeSedeBD =
-    (await prisma.sede.findUnique({
-      where: { slug: sedeSlug, activa: true },
-    })) ||
-    (await getDefaultSede());
-
-  const activeSede = {
-    selected: !!activeSedeBD && (await searchParams).sede === activeSedeBD.slug,
-    id: activeSedeBD?.id || "",
-    nombre: activeSedeBD?.nombre || "Talara",
-    slug: activeSedeBD?.slug || "talara",
-    esProximamente: activeSedeBD?.esProximamente || false,
-  };
-
-  const sedesBD = await prisma.sede.findMany({
-    where: { activa: true },
-    orderBy: [{ orden: "asc" }, { nombre: "asc" }],
-  });
-
-  const sedes = sedesBD.map((s) => ({
-    id: s.id,
-    nombre: s.nombre,
-    slug: s.slug,
-    esProximamente: s.esProximamente,
-  }));
-
-  const productSedeRelation = producto.sedes.find((s) => s.sedeId === activeSede.id);
-
+  const { sedes } = await publicDirectory();
   const relacionadosBD = await prisma.producto.findMany({
     where: {
       categoriaId: producto.categoriaId,
       NOT: { id: producto.id },
     },
     include: {
-      sedes: {
-        where: { sedeId: activeSede.id },
-      },
+      sedes: inventorySelect,
     },
     orderBy: [{ destacado: "desc" }, { nombre: "asc" }],
     take: 8,
@@ -132,7 +101,7 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
     humedad: p.humedad,
     medidasDisplay: p.medidasDisplay,
     sedes: p.sedes.map((s) => ({
-      id: s.id,
+      slug: s.sede.slug,
       estado: s.estado,
     })),
   }));
@@ -149,7 +118,7 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
     "@type": "Product",
     name: producto.nombre,
     description: producto.descripcion,
-    image: [toAbsoluteUrl(producto.imagenUrl)],
+    image: producto.imagenUrl ? [toAbsoluteUrl(producto.imagenUrl)] : undefined,
     brand: { "@type": "Brand", name: "Maderera San Judas Tadeo" },
     category: producto.categoria.nombre,
     url: productAbsUrl,
@@ -193,14 +162,14 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
             <span className="absolute top-4 right-4 z-10 bg-secondary text-on-secondary font-sans font-bold uppercase text-sm tracking-wide px-3 py-1.5 shadow-plate">
               Ficha Técnica
             </span>
-            <Image
+            {producto.imagenUrl ? <Image
               src={producto.imagenUrl}
               alt={producto.nombre}
               fill
               sizes="(max-width: 1024px) 100vw, 50vw"
               priority
               className="object-cover"
-            />
+            /> : <p className="grid h-full place-items-center">Imagen no disponible</p>}
           </div>
           {producto.medidasDisplay && (
             <MeasureTape label={producto.medidasDisplay} className="w-full h-12 block mt-4" />
@@ -217,7 +186,7 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
               <Suspense
                 fallback={
                   <span className="font-mono text-xs font-semibold text-on-surface-variant">
-                    Sede {activeSede.nombre} {activeSede.esProximamente ? "(Próximamente)" : ""}
+                    Elegir sede
                   </span>
                 }
               >
@@ -269,12 +238,11 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
                 nombre: producto.nombre,
                 medidasDisplay: producto.medidasDisplay,
               }}
-              activeSede={activeSede}
-              productSedeRelation={productSedeRelation}
+              inventory={producto.sedes.map(s => ({ slug: s.sede.slug, estado: s.estado }))}
             />
 
             <Link
-              href={`/catalogo/${producto.categoria.slug}${activeSede.selected ? "?sede=" + encodeURIComponent(activeSede.slug) : ""}`}
+              href={`/catalogo/${producto.categoria.slug}`}
               className="font-mono text-xs text-on-surface-variant hover:text-secondary flex items-center justify-center gap-1 mt-1"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
@@ -287,7 +255,6 @@ export default async function ProductDetailPage({ params, searchParams }: Produc
       {relacionados.length > 0 && (
         <RelatedProducts
           productos={relacionados}
-          activeSede={activeSede}
           categoriaNombre={producto.categoria.nombre}
         />
       )}

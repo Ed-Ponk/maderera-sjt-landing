@@ -1,16 +1,13 @@
-import Link from "next/link";
+import { BranchLink as Link } from "@/shared/components/Commercial";
+import { categories as loadCategories } from "@/shared/lib/directory";
 import { Trees, Layers, Paintbrush, ArrowRight } from "lucide-react";
 
 interface CategoryNavProps {
   activeCategorySlug: string;
 }
 
-export function CategoryNav({ activeCategorySlug }: CategoryNavProps) {
-  const categories = [
-    { name: "Maderas en Tablones", slug: "maderas-en-tablones", icon: Trees, tag: "La Sierra" },
-    { name: "Triplays y Tableros", slug: "triplays-y-procesados", icon: Layers, tag: "La Prensa" },
-    { name: "Acabados y Complementos", slug: "acabados-y-complementos", icon: Paintbrush, tag: "La Cepilladora" },
-  ];
+export async function CategoryNav({ activeCategorySlug }: CategoryNavProps) {
+  const categories = await loadCategories();
 
   return (
     <aside className="w-full lg:w-72 shrink-0 flex flex-col p-6 bg-surface-container-lowest border-2 border-outline-variant shadow-plate h-fit">
@@ -20,8 +17,8 @@ export function CategoryNav({ activeCategorySlug }: CategoryNavProps) {
       </p>
 
       <nav className="mt-6 flex flex-col border-t-2 border-primary">
-        {categories.map((cat) => {
-          const Icon = cat.icon;
+        {categories.map((cat, i) => {
+          const Icon = [Trees, Layers, Paintbrush][i] ?? Trees;
           const isActive = cat.slug === activeCategorySlug;
 
           return (
@@ -37,7 +34,7 @@ export function CategoryNav({ activeCategorySlug }: CategoryNavProps) {
               <span className="flex items-center gap-3">
                 <Icon className={isActive ? "w-4 h-4 text-accent" : "w-4 h-4 text-outline"} />
                 <span className="font-display text-lg uppercase tracking-wide">
-                  {cat.name}
+                  {cat.nombre}
                 </span>
               </span>
               {isActive && <ArrowRight className="w-4 h-4 text-accent" />}

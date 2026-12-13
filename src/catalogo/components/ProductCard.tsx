@@ -1,11 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
+import { BranchLink as Link, useCommercial } from "@/shared/components/Commercial";
 import { BadgeCheck } from "lucide-react";
 import { TipoProducto, EstadoDisponibilidad } from "@/shared/lib/types";
 import { SpecStrip } from "./SpecStrip";
-import { CTAState, resolveCTAState } from "@/cotizacion/components/CTAButton";
+import { availability, labels, type Availability } from "@/shared/lib/commercial";
 import { ProductDetailCTA } from "./ProductDetailCTA";
 import { cn } from "@/shared/lib/utils";
 
@@ -22,31 +22,17 @@ export interface ProductCardData {
   humedad?: string | null;
   medidasDisplay?: string | null;
   sedes?: {
-    id: string;
+    slug: string;
     estado: EstadoDisponibilidad;
   }[];
 }
 
 interface ProductCardProps {
   producto: ProductCardData;
-  activeSede: {
-    id: string;
-    nombre: string;
-    slug: string;
-    selected?: boolean;
-    esProximamente: boolean;
-  };
 }
 
-function StockStamp({ ctaState }: { ctaState: CTAState }) {
-  const label =
-    ctaState === "DISPONIBLE"
-      ? "Disponible"
-      : ctaState === "A_PEDIDO"
-        ? "A Pedido"
-        : ctaState === "NO_DISPONIBLE"
-          ? "No disponible"
-          : "Próximamente";
+function StockStamp({ ctaState }: { ctaState: Availability }) {
+  const label = labels[ctaState];
 
   return (
     <span
@@ -54,7 +40,7 @@ function StockStamp({ ctaState }: { ctaState: CTAState }) {
         "absolute top-3 left-3 z-10 font-sans font-bold uppercase text-sm tracking-wide px-3 py-1.5 -rotate-3 shadow-plate",
         ctaState === "DISPONIBLE" && "bg-secondary text-on-secondary",
         ctaState === "A_PEDIDO" && "bg-primary text-on-primary",
-        ctaState === "NO_DISPONIBLE" &&
+        (ctaState === "NO_DISPONIBLE" || ctaState === "SIN_REGISTRO") &&
           "bg-surface-container-lowest border-2 border-outline-variant text-on-surface-variant",
         ctaState === "PROXIMAMENTE" &&
           "bg-surface-container-lowest border-2 border-dashed border-tertiary text-tertiary"
@@ -65,15 +51,10 @@ function StockStamp({ ctaState }: { ctaState: CTAState }) {
   );
 }
 
-export function ProductCard({ producto, activeSede }: ProductCardProps) {
-  const href = `/producto/${producto.slug}` + (activeSede.selected ? `?sede=${encodeURIComponent(activeSede.slug)}` : "");
-
-  // UNWRAP SEGURO DE RELACIÓN PRODUCTO-SEDE:
-  // producto.sedes contiene las filas filtradas para la sede activa (0 o 1 elemento).
-  const productSedeRelation = producto.sedes?.[0];
-
-  // Lógica unificada de estado de CTA
-  const ctaState = resolveCTAState(activeSede, productSedeRelation);
+export function ProductCard({ producto }: ProductCardProps) {
+  const { selected } = useCommercial();
+  const href = `/producto/${producto.slug}`;
+  const ctaState = availability(selected, producto.sedes ?? []);
 
   return (
     <article className="bg-surface-container-lowest border-2 border-outline-variant shadow-plate hover:border-secondary transition-colors flex flex-col h-full">
@@ -81,21 +62,21 @@ export function ProductCard({ producto, activeSede }: ProductCardProps) {
         href={href}
         className="group relative block w-full aspect-[4/3] bg-surface-variant overflow-hidden"
       >
-        {(productSedeRelation || activeSede.esProximamente) && <StockStamp ctaState={ctaState} />}
+        <StockStamp ctaState={ctaState} />
         {producto.destacado && (
           <div className="absolute top-3 right-3 z-10 bg-background text-primary font-sans font-bold uppercase text-xs tracking-wide py-1 px-2.5 border border-outline-variant shadow-sm flex items-center gap-1">
             <BadgeCheck className="w-3 h-3 text-accent-deep" />
             <span>Calidad Premium</span>
           </div>
         )}
-        <Image
+        {producto.imagenUrl ? <Image
           src={producto.imagenUrl}
           alt={producto.nombre}
           fill
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
           loading="lazy"
           className="object-cover group-hover:scale-105 transition-transform duration-500"
-        />
+        /> : <p className="grid h-full place-items-center">Imagen no disponible</p>}
       </Link>
 
       <div className="p-5 flex flex-col flex-grow justify-between gap-4 border-t-2 border-primary">
@@ -120,7 +101,7 @@ export function ProductCard({ producto, activeSede }: ProductCardProps) {
         </div>
 
         <div className="pt-1">
-          <ProductDetailCTA compact producto={producto} activeSede={activeSede} productSedeRelation={productSedeRelation} />
+          <ProductDetailCTA compact producto={producto} inventory={producto.sedes ?? []} />
         </div>
       </div>
     </article>

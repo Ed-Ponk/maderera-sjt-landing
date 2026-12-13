@@ -9,8 +9,6 @@ import {
   Ruler,
   Wrench,
   Truck,
-  MapPin,
-  Mail,
 } from "lucide-react";
 import { MeasureTape } from "@/shared/components/visual/MeasureTape";
 import { getContentImages } from "@/admin/content/content";
@@ -238,20 +236,6 @@ export default async function NosotrosPage() {
 
             <div className="mt-10 flex flex-col gap-3">
               <DirectContact />
-              <div className="border-t-2 border-outline-variant mt-4 pt-4 flex flex-col gap-3">
-                <p className="flex items-center gap-3 text-sm text-primary font-semibold">
-                  <span className="w-9 h-9 bg-primary flex items-center justify-center shrink-0">
-                    <MapPin className="w-4 h-4 text-on-primary" />
-                  </span>
-                  Sede Principal: Piura, Perú
-                </p>
-                <p className="flex items-center gap-3 text-sm text-primary font-semibold">
-                  <span className="w-9 h-9 bg-primary flex items-center justify-center shrink-0">
-                    <Mail className="w-4 h-4 text-on-primary" />
-                  </span>
-                  ventas@madererasanjudastadeo.com
-                </p>
-              </div>
             </div>
           </div>
 

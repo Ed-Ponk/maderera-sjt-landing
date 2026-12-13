@@ -1,51 +1,72 @@
 "use client";
 
-import { createContext, Suspense, useContext } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { inquiry, type Branch } from "@/shared/lib/commercial";
+import { availability, inquiry, intent, preferenceKey, resolveBranch, type Branch, type Inventory } from "@/shared/lib/commercial";
 
-const Commercial = createContext<{ enabled: boolean; branches: Branch[] }>({ enabled: false, branches: [] });
-export function CommercialProvider({ value, children }: {
-  value: { enabled: boolean; branches: Branch[] };
+type Directory = { enabled: boolean; branches: Branch[] };
+const Commercial = createContext<Directory & { selected?: Branch; invalid: boolean }>({
+  enabled: false, branches: [], invalid: false,
+});
+
+export function CommercialProvider({ value, preferred, children }: {
+  value: Directory;
+  preferred?: string;
   children: React.ReactNode;
 }) {
-  return <Commercial.Provider value={value}>{children}</Commercial.Provider>;
+  const path = usePathname();
+  const params = useSearchParams();
+  const [preference, setPreference] = useState(preferred);
+  const explicit = path.startsWith("/sedes/") ? [path.split("/")[2]] : params.getAll("sede");
+  const selected = resolveBranch(value.branches, explicit, preference);
+  const invalid = !!explicit.length && !selected;
+  const slug = selected?.slug;
+  useEffect(() => {
+    if (slug && !selected?.esProximamente) {
+      setPreference(slug);
+      document.cookie = `${preferenceKey}=${encodeURIComponent(slug)}; Path=/; SameSite=Lax; Max-Age=2592000${location.protocol === "https:" ? "; Secure" : ""}`;
+    }
+  }, [slug, selected?.esProximamente]);
+  return <Commercial.Provider value={{ ...value, selected, invalid }}>{children}</Commercial.Provider>;
 }
 
 export const useCommercial = () => useContext(Commercial);
 
-function Destination({ branch, product, current }: { branch: Branch; product?: string; current?: boolean }) {
-  const href = inquiry(branch, product);
-  if (href) return (
-    <a className="block py-2 underline" href={href} target="_blank" rel="noopener noreferrer">
-      Consultar por WhatsApp · {branch.nombre}
-    </a>
-  );
-  if (current) return <span>WhatsApp no disponible para {branch.nombre}</span>;
-  return <Link className="block py-2 underline" href={`/sedes/${encodeURIComponent(branch.slug)}`}>
-    Ver datos de {branch.nombre}
-  </Link>;
+export function BranchLink({ href, ...props }: Omit<React.ComponentProps<typeof Link>, "href"> & { href: string }) {
+  const { selected, invalid } = useCommercial();
+  const suffix = selected ? "?sede=" + encodeURIComponent(selected.slug) : invalid ? "?sede=" : "";
+  return <Link {...props} href={href + suffix} />;
 }
 
-function Options({ product }: { product?: string }) {
-  const { branches } = useCommercial();
+export function DirectContact({ product, inventory = [] }: { product?: string; inventory?: Inventory }) {
+  const { branches, selected, invalid } = useCommercial();
   const path = usePathname();
-  const query = useSearchParams().getAll("sede");
+  const params = useSearchParams();
   const current = path.startsWith("/sedes/");
-  const selected = branches.find(b => current
-    ? path === "/sedes/" + encodeURIComponent(b.slug)
-    : query.length === 1 && query[0] === b.slug);
-  if (selected) return <Destination branch={selected} product={product} current={current} />;
-  if (!branches.length) return <span>Sin sedes disponibles</span>;
-  return (
+  if (!selected) return (
     <details>
-      <summary className="cursor-pointer py-2">Elegir sede para consultar</summary>
-      {branches.map(branch => <Destination key={branch.slug} branch={branch} product={product} />)}
+      <summary className="cursor-pointer py-2">{invalid ? "Sede no válida. " : ""}Elegir sede para consultar</summary>
+      {!branches.length && <span>Sin sedes disponibles</span>}
+      {branches.map(branch => {
+        const query = new URLSearchParams(params.toString());
+        query.set("sede", branch.slug);
+        return <Link className="block py-2 underline" key={branch.slug}
+          href={current ? "/sedes/" + branch.slug : path + "?" + query.toString()}>
+          {branch.nombre}{branch.esProximamente ? " · Próximamente" : ""}
+        </Link>;
+      })}
     </details>
   );
-}
-
-export function DirectContact({ product }: { product?: string }) {
-  return <Suspense fallback={<span>Consultando sedes…</span>}><Options product={product} /></Suspense>;
+  const state = availability(selected, inventory);
+  const href = inquiry(selected, product, state);
+  if (href) return (
+    <a className="block py-2 underline" href={href} target="_blank" rel="noopener noreferrer">
+      {product ? intent[state] : "Consultar por WhatsApp"} · {selected.nombre}
+    </a>
+  );
+  if (current) return <span>WhatsApp no disponible para {selected.nombre}</span>;
+  return <Link className="block py-2 underline" href={`/sedes/${encodeURIComponent(selected.slug)}`}>
+    Ver datos de {selected.nombre}
+  </Link>;
 }

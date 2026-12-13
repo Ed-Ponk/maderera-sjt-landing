@@ -29,12 +29,6 @@ interface SlideWrapper {
 
 interface RelatedProductsProps {
   productos: ProductCardData[];
-  activeSede: {
-    id: string;
-    nombre: string;
-    slug: string;
-    esProximamente: boolean;
-  };
   categoriaNombre?: string;
   titulo?: string;
   tituloClassName?: string;
@@ -44,7 +38,6 @@ type PauseSource = "hover" | "focus" | "touch" | "visibility";
 
 export function RelatedProducts({
   productos,
-  activeSede,
   categoriaNombre,
   titulo,
   tituloClassName,
@@ -347,7 +340,7 @@ export function RelatedProducts({
               }
               className="flex-none w-[280px] sm:w-[320px] snap-start"
             >
-              <ProductCard producto={producto} activeSede={activeSede} />
+              <ProductCard producto={producto} />
             </div>
           );
         })}

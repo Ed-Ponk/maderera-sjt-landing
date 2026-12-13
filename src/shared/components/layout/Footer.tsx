@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { DirectContact } from "@/shared/components/Commercial";
+import { DirectContact, BranchLink } from "@/shared/components/Commercial";
 import { MapPin, Mail, Share2, type LucideIcon } from "lucide-react";
 import { FaFacebook, FaInstagram, FaYoutube } from "react-icons/fa6";
 import { IconType } from "react-icons";
@@ -13,6 +13,7 @@ export interface RedSocial {
 }
 
 interface FooterProps {
+  categories: { nombre: string; slug: string }[];
   sedes: (SedeOption & { direccion?: string })[];
   redes?: RedSocial[];
   email?: string;
@@ -24,13 +25,13 @@ const SOCIAL_ICONS: Record<string, IconType | LucideIcon> = {
   youtube: FaYoutube,
 };
 
-const DEFAULT_EMAIL = "ventas@madererasanjudastadeo.com";
+
 const CURRENT_YEAR = new Date().getFullYear();
 
 export function Footer({
-  sedes,
+  categories, sedes,
   redes = [],
-  email = DEFAULT_EMAIL,
+  email,
 }: FooterProps) {
   return (
     <footer className="bg-primary text-on-primary">
@@ -47,13 +48,13 @@ export function Footer({
 
           <div className="flex flex-col gap-2 text-sm">
             <DirectContact />
-            <a
+            {email && <a
               href={`mailto:${email}`}
               className="inline-flex items-center gap-2 text-on-primary-container hover:text-on-primary transition-colors w-fit"
             >
               <Mail className="w-4 h-4 text-accent shrink-0" />
               {email}
-            </a>
+            </a>}
           </div>
 
           {/* Redes */}
@@ -88,30 +89,11 @@ export function Footer({
           <h4 className="font-sans font-bold text-accent uppercase tracking-wide">
             Catálogo
           </h4>
-          <Link
-            href="/catalogo/maderas-en-tablones"
-            className="text-on-primary-container hover:text-on-primary transition-colors w-fit"
-          >
-            Maderas en Tablones
-          </Link>
-          <Link
-            href="/catalogo/triplays-y-procesados"
-            className="text-on-primary-container hover:text-on-primary transition-colors w-fit"
-          >
-            Triplays y Tableros
-          </Link>
-          <Link
-            href="/catalogo/acabados-y-complementos"
-            className="text-on-primary-container hover:text-on-primary transition-colors w-fit"
-          >
-            Acabados y Complementos
-          </Link>
-          <Link
-            href="/nosotros"
-            className="text-on-primary-container hover:text-on-primary transition-colors w-fit"
-          >
-            Nosotros y Servicios
-          </Link>
+          {categories.map(c => <BranchLink key={c.slug} href={"/catalogo/" + c.slug}
+            className="text-on-primary-container hover:text-on-primary transition-colors w-fit">
+            {c.nombre}
+          </BranchLink>)}
+          <BranchLink href="/nosotros">Nosotros y Servicios</BranchLink>
         </div>
 
         {/* Sedes */}

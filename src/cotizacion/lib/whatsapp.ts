@@ -7,30 +7,6 @@ export interface CartItem {
   cantidad: number;
 }
 
-function parseNumberList(
-  raw: string | undefined,
-  fallback: string[],
-): string[] {
-  if (!raw) return fallback;
-  const list = raw
-    .split(",")
-    .map((n) => n.replace(/\D/g, ""))
-    .filter(Boolean);
-  return list.length > 0 ? list : fallback;
-}
-
-/**
- * Líneas generales de WhatsApp para recibir cotizaciones.
- * Fallback cuando no hay contactos cargados en base de datos.
- */
-export const WHATSAPP_NUMBERS: string[] = parseNumberList(
-  process.env.NEXT_PUBLIC_WHATSAPP_NUMBERS,
-  [
-    process.env.NEXT_PUBLIC_WHATSAPP_NUMBER?.replace(/\D/g, "") ||
-      "51933332094",
-  ],
-);
-
 /**
  * Limpia y formatea cualquier número peruano al formato estándar visual (+51 XXX XXX XXX)
  */
@@ -68,7 +44,7 @@ export function generateWhatsAppLink(
   whatsappNumber: string,
 ): string {
   const cleanNumber = cleanWhatsAppNumber(
-    whatsappNumber || WHATSAPP_NUMBERS[0],
+    whatsappNumber,
   );
 
   const sedeTag = activeSede.esProximamente

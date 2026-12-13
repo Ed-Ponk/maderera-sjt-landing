@@ -1,8 +1,9 @@
 import { CommercialProvider } from "@/shared/components/Commercial";
-import { directory, quotationsEnabled } from "@/shared/lib/commercial";
+import { cookies } from "next/headers";
+import { preferenceKey, quotationsEnabled } from "@/shared/lib/commercial";
 import type { Metadata } from "next";
 import { prisma } from "@/shared/lib/prisma";
-import { getDefaultSede } from "@/sedes/lib/default-sede";
+import { publicDirectory, categories } from "@/shared/lib/directory";
 import { Header } from "@/shared/components/layout/Header";
 import { Footer } from "@/shared/components/layout/Footer";
 
@@ -31,32 +32,9 @@ export default async function PublicLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const sedesBD = await prisma.sede.findMany({
-    where: { activa: true },
-    orderBy: [{ orden: "asc" }, { nombre: "asc" }],
-  });
-
-  const sedes = sedesBD.map((s) => ({
-    id: s.id,
-    nombre: s.nombre,
-    slug: s.slug,
-    esProximamente: s.esProximamente,
-    direccion: s.direccion,
-    telefono: s.telefono,
-  }));
-
-  const defaultSede = await getDefaultSede();
-  const defaultSedeSlug = defaultSede?.slug ?? sedes[0]?.slug ?? "talara";
-
-  const contactosBD = await prisma.contacto.findMany({
-    where: { activo: true },
-    orderBy: { nombre: "asc" },
-  });
-
-  const contactos = contactosBD.map((c) => ({
-    nombre: c.nombre,
-    whatsapp: c.whatsapp,
-  }));
+  const { sedes, branches } = await publicDirectory();
+  const lines = await categories();
+  const preferred = (await cookies()).get(preferenceKey)?.value;
 
   const redesBD = await prisma.redSocial.findMany({
     where: { activo: true },
@@ -71,12 +49,12 @@ export default async function PublicLayout({
   }));
 
   const enabled = quotationsEnabled(process.env.QUOTATIONS_ENABLED);
-  const branches = directory(sedes, contactosBD, process.env.SJT_BRANCH_CONTACTS);
+
   return (
-    <CommercialProvider value={{ enabled, branches }}>
-      <Header sedes={sedes} contactos={enabled ? contactos : []} defaultSedeSlug={defaultSedeSlug} />
+    <CommercialProvider preferred={branches.find(b => b.slug === preferred)?.slug} value={{ enabled, branches }}>
+      <Header />
       <div className="flex-grow">{children}</div>
-      <Footer sedes={sedes} redes={redes} />
+      <Footer categories={lines} sedes={sedes} redes={redes} />
     </CommercialProvider>
   );
 }

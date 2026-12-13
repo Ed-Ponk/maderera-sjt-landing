@@ -8,30 +8,10 @@ import {
   CircleSlash,
 } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
-import { EstadoDisponibilidad } from "@/shared/lib/types";
+
 
 export type CTAState =
   "DISPONIBLE" | "A_PEDIDO" | "NO_DISPONIBLE" | "PROXIMAMENTE";
-
-export function resolveCTAState(
-  activeSede: { esProximamente: boolean },
-  productSedeRelation?: { estado: EstadoDisponibilidad },
-): CTAState {
-  // REGLA CLAVE: Chiclayo (esProximamente === true) activa el estado PROXIMAMENTE a TODOS los productos
-  if (activeSede.esProximamente) {
-    return "PROXIMAMENTE";
-  }
-
-  if (productSedeRelation?.estado === "DISPONIBLE") {
-    return "DISPONIBLE";
-  }
-
-  if (productSedeRelation?.estado === "NO_DISPONIBLE") {
-    return "NO_DISPONIBLE";
-  }
-
-  return "A_PEDIDO";
-}
 
 interface CTAButtonProps {
   ctaState: CTAState;

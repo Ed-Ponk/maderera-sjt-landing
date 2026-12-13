@@ -1,25 +1,19 @@
 "use client";
 
-import Link from "next/link";
+import { BranchLink as Link } from "@/shared/components/Commercial";
 import Image from "next/image";
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCommercial } from "@/shared/components/Commercial";
-import { SedeOption } from "@/shared/lib/types";
+
 import { cn } from "@/shared/lib/utils";
 import logoImg from "@/../public/images/logo_maderera_san_judas_tadeo.png";
 
 const QuotationCart = dynamic(() => import("@/cotizacion/components/QuotationCart").then(m => m.QuotationCart));
 
-interface HeaderProps {
-  sedes: SedeOption[];
-  contactos: { nombre: string; whatsapp: string }[];
-  defaultSedeSlug: string;
-}
-
-export function Header({ sedes, contactos, defaultSedeSlug }: HeaderProps) {
+export function Header() {
   const { enabled } = useCommercial();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -27,8 +21,8 @@ export function Header({ sedes, contactos, defaultSedeSlug }: HeaderProps) {
   const navLinks = [
     { href: "/", label: "Inicio", exact: true },
     { href: "/nosotros", label: "Nosotros", exact: false },
-    { href: "/catalogo/maderas-en-tablones", label: "Productos", exact: false },
-    { href: `/sedes/${defaultSedeSlug}`, label: "Sedes", exact: false },
+    { href: "/catalogo", label: "Productos", exact: false },
+    { href: "/sedes", label: "Sedes", exact: false },
   ];
 
   const isActive = (href: string, exact: boolean) => {
@@ -71,7 +65,7 @@ export function Header({ sedes, contactos, defaultSedeSlug }: HeaderProps) {
 
         {/* Actions */}
         <div className="flex gap-3 items-center">
-          {enabled && <QuotationCart sedes={sedes} contactos={contactos} />}
+          {enabled && <QuotationCart />}
           <button
             onClick={() => setMenuOpen((v) => !v)}
             className="lg:hidden p-2 rounded-lg border-2 border-outline-variant text-primary hover:border-secondary transition-colors"
