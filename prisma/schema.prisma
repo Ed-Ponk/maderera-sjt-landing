@@ -43,7 +43,10 @@ model Sede {
   slug           String         @unique
   direccion      String
   telefono       String
-  esProximamente Boolean        @default(false) // true únicamente para Chiclayo
+  contactoId     String?
+  contacto       Contacto? @relation(fields: [contactoId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  horario        String?
+  esProximamente Boolean        @default(false)
   activa         Boolean        @default(true)
   orden          Int            @default(0) // Sede por defecto del sitio = primera activa por orden asc
   imagenUrl      String?        // Cover sincronizada con la primera de imagenes
@@ -52,6 +55,7 @@ model Sede {
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
+  @@index([contactoId])
   @@map("sedes")
 }
 
@@ -136,6 +140,7 @@ model Usuario {
 }
 
 model Contacto {
+  sedes Sede[]
   id        String   @id @default(cuid())
   nombre    String
   whatsapp  String   @unique // Formato "+51 900 000 001"
