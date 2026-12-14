@@ -1,7 +1,9 @@
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import { prisma } from "@/shared/lib/prisma";
 import { UserForm } from "./UserForm";
 
 export async function UsuarioEditContent({ id }: { id: string }) {
+  await requirePanelAccess();
   const usuario = await prisma.usuario.findUnique({
     where: { id },
     select: { id: true, nombre: true, email: true, rol: true, activo: true },

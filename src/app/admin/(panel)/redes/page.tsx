@@ -1,16 +1,14 @@
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Plus, Pencil } from "lucide-react";
 import { prisma } from "@/shared/lib/prisma";
-import { getCurrentUser } from "@/admin/auth/current-user";
 import { DeleteRedSocialButton } from "@/admin/redes/DeleteRedSocialButton";
 import { ICONOS_REDES } from "@/admin/redes/schema";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminRedesPage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/admin/login");
+  await requirePanelAccess();
 
   const redes = await prisma.redSocial.findMany({
     orderBy: [{ activo: "desc" }, { orden: "asc" }, { nombre: "asc" }],

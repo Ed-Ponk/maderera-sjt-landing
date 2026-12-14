@@ -1,12 +1,10 @@
-import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/admin/auth/current-user";
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import { NewSedeContent } from "@/admin/sedes/SedeEditContent";
 
 export const dynamic = "force-dynamic";
 
 export default async function NuevaSedePage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/admin/login");
+  await requirePanelAccess();
 
   return (
     <div className="flex flex-col gap-6">

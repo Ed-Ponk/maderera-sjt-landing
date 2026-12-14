@@ -1,12 +1,12 @@
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import { prisma } from "@/shared/lib/prisma";
 import { SedeForm } from "./SedeForm";
 import type { SedeFormValues } from "./schema";
 import { effectiveImages } from "@/admin/lib/effective-images";
 
-import { requireRole } from "@/admin/auth/current-user";
 
 async function contacts() {
-  await requireRole("ADMIN");
+  await requirePanelAccess();
   return prisma.contacto.findMany({
     select: { id: true, nombre: true, whatsapp: true, activo: true },
     orderBy: { nombre: "asc" },

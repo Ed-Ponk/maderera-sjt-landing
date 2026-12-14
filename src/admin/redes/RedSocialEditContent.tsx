@@ -1,7 +1,9 @@
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import { prisma } from "@/shared/lib/prisma";
 import { RedSocialForm } from "./RedSocialForm";
 
 export async function RedSocialEditContent({ id }: { id: string }) {
+  await requirePanelAccess();
   const red = await prisma.redSocial.findUnique({ where: { id } });
 
   if (!red) {

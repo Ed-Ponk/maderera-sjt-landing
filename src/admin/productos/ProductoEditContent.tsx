@@ -1,9 +1,11 @@
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import { prisma } from "@/shared/lib/prisma";
 import { ProductForm } from "./ProductForm";
 import type { ProductoFormValues } from "./schema";
 import { effectiveImages } from "@/admin/lib/effective-images";
 
 export async function ProductoEditContent({ id }: { id: string }) {
+  await requirePanelAccess("productos");
   const [producto, categorias, sedes] = await Promise.all([
     prisma.producto.findUnique({
       where: { id },

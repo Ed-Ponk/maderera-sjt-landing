@@ -1,14 +1,12 @@
-import { redirect } from "next/navigation";
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import { prisma } from "@/shared/lib/prisma";
-import { getCurrentUser } from "@/admin/auth/current-user";
 import { CONTENT_IMAGE_KEYS } from "@/admin/content/content";
 import { ContentImageCard } from "@/admin/content/ContentImageCard";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminContenidoPage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/admin/login");
+  await requirePanelAccess();
 
   const keys = CONTENT_IMAGE_KEYS.map((c) => c.key);
   const rows = await prisma.siteContent.findMany({

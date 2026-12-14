@@ -1,8 +1,7 @@
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { prisma } from "@/shared/lib/prisma";
-import { getCurrentUser } from "@/admin/auth/current-user";
 import { SedeEditContent } from "@/admin/sedes/SedeEditContent";
 
 export const dynamic = "force-dynamic";
@@ -12,8 +11,7 @@ export default async function EditarSedePage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/admin/login");
+  await requirePanelAccess();
 
   const { id } = await params;
 

@@ -1,8 +1,7 @@
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Plus, Pencil } from "lucide-react";
 import { prisma } from "@/shared/lib/prisma";
-import { getCurrentUser } from "@/admin/auth/current-user";
 import { formatWhatsAppNumber } from "@/cotizacion/lib/whatsapp";
 import { DeleteContactoButton } from "@/admin/contactos/DeleteContactoButton";
 import { Pagination } from "@/admin/ui/Pagination";
@@ -15,8 +14,7 @@ export default async function AdminContactosPage({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/admin/login");
+  await requirePanelAccess();
 
   const { page: rawPage } = await searchParams;
   const total = await prisma.contacto.count();

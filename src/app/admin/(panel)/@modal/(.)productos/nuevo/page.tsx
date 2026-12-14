@@ -1,3 +1,4 @@
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import { Modal } from "@/admin/ui/Modal";
 import { ProductForm } from "@/admin/productos/ProductForm";
 import { prisma } from "@/shared/lib/prisma";
@@ -5,6 +6,7 @@ import { prisma } from "@/shared/lib/prisma";
 export const dynamic = "force-dynamic";
 
 export default async function NuevoProductoModal() {
+  await requirePanelAccess("productos");
   const [categorias, sedes] = await Promise.all([
     prisma.categoria.findMany({
       orderBy: { orden: "asc" },

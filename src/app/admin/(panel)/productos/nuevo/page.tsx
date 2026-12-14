@@ -1,13 +1,11 @@
-import { redirect } from "next/navigation";
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import { prisma } from "@/shared/lib/prisma";
-import { getCurrentUser } from "@/admin/auth/current-user";
 import { ProductForm } from "@/admin/productos/ProductForm";
 
 export const dynamic = "force-dynamic";
 
 export default async function NuevoProductoPage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/admin/login");
+  await requirePanelAccess("productos");
 
   const [categorias, sedes] = await Promise.all([
     prisma.categoria.findMany({

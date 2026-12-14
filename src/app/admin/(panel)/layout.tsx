@@ -1,5 +1,4 @@
-import { redirect } from "next/navigation";
-import { getAuthState } from "@/admin/auth/current-user";
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import { AdminShell } from "@/admin/layout/AdminShell";
 
 export default async function AdminLayout({
@@ -9,14 +8,10 @@ export default async function AdminLayout({
   children: React.ReactNode;
   modal: React.ReactNode;
 }) {
-  const state = await getAuthState();
-
-  if (state.kind === "anonymous") redirect("/admin/login");
-  if (state.kind === "expired") redirect("/admin/login?expired=1");
-
+  const user = await requirePanelAccess("productos");
   return (
     <>
-      <AdminShell usuario={{ nombre: state.user.nombre, rol: state.user.rol }}>
+      <AdminShell usuario={{ nombre: user.nombre, rol: user.rol }}>
         {children}
       </AdminShell>
       {modal}

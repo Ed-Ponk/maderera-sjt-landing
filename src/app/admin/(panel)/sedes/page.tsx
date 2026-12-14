@@ -1,8 +1,7 @@
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Plus, Pencil } from "lucide-react";
 import { prisma } from "@/shared/lib/prisma";
-import { getCurrentUser } from "@/admin/auth/current-user";
 import { DeleteSedeButton } from "@/admin/sedes/DeleteSedeButton";
 import { Pagination } from "@/admin/ui/Pagination";
 import { PAGE_SIZE, clampPage } from "@/admin/lib/pagination";
@@ -14,8 +13,7 @@ export default async function AdminSedesPage({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/admin/login");
+  await requirePanelAccess();
 
   const { page: rawPage } = await searchParams;
   const total = await prisma.sede.count();

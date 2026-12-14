@@ -1,3 +1,4 @@
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import { Modal } from "@/admin/ui/Modal";
 import { ProductoEditContent } from "@/admin/productos/ProductoEditContent";
 
@@ -8,6 +9,7 @@ export default async function EditarProductoModal({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requirePanelAccess("productos");
   const { id } = await params;
 
   return (

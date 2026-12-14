@@ -1,3 +1,4 @@
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import { Modal } from "@/admin/ui/Modal";
 import { SedeEditContent } from "@/admin/sedes/SedeEditContent";
 
@@ -8,6 +9,7 @@ export default async function EditarSedeModal({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requirePanelAccess();
   const { id } = await params;
 
   return (

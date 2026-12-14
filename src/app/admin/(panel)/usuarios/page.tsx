@@ -1,8 +1,7 @@
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Plus, Pencil } from "lucide-react";
 import { prisma } from "@/shared/lib/prisma";
-import { getCurrentUser } from "@/admin/auth/current-user";
 import { ActivoToggle } from "@/admin/usuarios/ActivoToggle";
 import { DeleteUserButton } from "@/admin/usuarios/DeleteUserButton";
 import { Pagination } from "@/admin/ui/Pagination";
@@ -15,8 +14,7 @@ export default async function AdminUsuariosPage({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
-  const user = await getCurrentUser();
-  if (!user) redirect("/admin/login");
+  const user = await requirePanelAccess();
 
   const { page: rawPage } = await searchParams;
 
@@ -27,6 +25,7 @@ export default async function AdminUsuariosPage({
   const page = clampPage(rawPage, total);
 
   const usuarios = await prisma.usuario.findMany({
+    select: { id: true, nombre: true, email: true, rol: true, activo: true },
     orderBy: { email: "asc" },
     skip: (page - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
