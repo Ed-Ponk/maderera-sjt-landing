@@ -1,4 +1,4 @@
-import { fitsBcrypt, validVersion } from "./policy";
+import { fitsBcrypt, loginEmail, validVersion } from "./policy";
 import { verifyPassword } from "./password";
 import { prisma } from "@/shared/lib/prisma";
 
@@ -9,10 +9,7 @@ import { prisma } from "@/shared/lib/prisma";
 export async function verifyCredentials(
   credentials: Partial<Record<"email" | "password", unknown>>
 ) {
-  const email =
-    typeof credentials?.email === "string"
-      ? credentials.email.toLowerCase().trim()
-      : "";
+  const email = loginEmail(credentials?.email);
   const password =
     typeof credentials?.password === "string" ? credentials.password : "";
 

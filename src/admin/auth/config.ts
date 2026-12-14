@@ -11,6 +11,7 @@ export const authConfig: NextAuthConfig = {
   logger: {
     error(error) {
       // Nunca registrar el cuerpo del callback ni su causa interna.
+      if ("type" in error && error.type === "CredentialsSignin") return;
       console.error("Auth.js", error instanceof Error ? error.name : "AuthError");
     },
   },
@@ -36,17 +37,7 @@ export const authConfig: NextAuthConfig = {
         ]);
 
         const hdrs = await headers();
-        const ip =
-          hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-          hdrs.get("x-real-ip") ||
-          "unknown";
-
-        if (rateLimit.tooManyAttempts(ip)) return null;
-
-        const user = await verifyCredentials(credentials);
-        if (user) rateLimit.clearFailures(ip);
-        else rateLimit.recordFailure(ip);
-        return user;
+        return rateLimit.protection().login(hdrs, credentials?.email, () => verifyCredentials(credentials));
       },
     }),
   ],

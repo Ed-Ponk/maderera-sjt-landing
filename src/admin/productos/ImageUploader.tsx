@@ -30,6 +30,7 @@ export function ImageUploader({ images, onChange, target = "productos" }: ImageU
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error ?? "No se pudo subir la imagen");
+        if (res.status === 429) break;
         continue;
       }
       uploaded.push(data.url);

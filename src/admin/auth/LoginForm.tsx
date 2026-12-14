@@ -26,12 +26,8 @@ export function LoginForm() {
 
     setLoading(false);
 
-    if (!res || (res.error && res.error !== "CredentialsSignin")) {
-      setError("No se pudo iniciar sesión. Inténtalo de nuevo.");
-      return;
-    }
-    if (res.error) {
-      setError("Credenciales inválidas o usuario inactivo.");
+    if (!res || res.error) {
+      setError("No se pudo iniciar sesión. Verifica tus datos o vuelve a intentarlo más tarde.");
       return;
     }
 

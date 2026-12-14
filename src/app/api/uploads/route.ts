@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/admin/auth/current-user";
-import { tooManyAttempts, recordFailure } from "@/admin/auth/rate-limit";
+import { protection } from "@/admin/auth/rate-limit";
 import {
   IMAGE_TARGETS,
   MAX_UPLOAD_BYTES,
@@ -10,7 +10,19 @@ import {
 
 export const runtime = "nodejs";
 
+function limited(seconds: number) {
+  return NextResponse.json(
+    { error: `Demasiadas solicitudes de carga. Espera al menos ${seconds} segundos antes de reintentar.` },
+    { status: 429, headers: { "Retry-After": String(seconds), "Cache-Control": "no-store" } }
+  );
+}
+
 export async function POST(request: Request) {
+  const limits = protection();
+  const wait = limits.upload(request.headers);
+  if (wait === null) return NextResponse.json({ error: "Servicio temporalmente no disponible" },
+    { status: 503, headers: { "Cache-Control": "no-store" } });
+  if (wait) return limited(wait);
   const user = await getCurrentUser().catch(() => null);
   if (!user) {
     return NextResponse.json({ error: "No autenticado" }, { status: 401 });
@@ -29,17 +41,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip") ||
-    "unknown";
-  if (tooManyAttempts(ip)) {
-    return NextResponse.json(
-      { error: "Demasiados intentos de subida. Inténtalo de nuevo en 15 minutos." },
-      { status: 429 }
-    );
-  }
-  recordFailure(ip);
+  const userWait = limits.uploadUser(user.id);
+  if (userWait) return limited(userWait);
 
   const form = await request.formData().catch(() => null);
   const file = form?.get("file");
