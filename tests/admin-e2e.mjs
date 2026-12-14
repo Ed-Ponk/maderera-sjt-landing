@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { DatabaseSync } from "node:sqlite";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readFileSync, readdirSync, realpathSync, lstatSync } from "node:fs";
 
 const root = process.env.TMPDIR;
@@ -125,7 +125,7 @@ try {
     assert.equal(await evaluate("location.href"), origin + path);
   }
   async function login(email, password) {
-    await goto("/admin/login");
+    await goto("/admin/login?expired=1");
     await setNative('input[type="email"]', email);
     await setNative('input[autocomplete="current-password"]', password);
     await clickSel('button[type="submit"]');
@@ -280,7 +280,12 @@ try {
     if (r.status !== 200 || r.redirected) throw Error("invalid session response");
     return r.json();
   })`);
+  async function sessionExpiry() {
+    const { cookies } = await call("Network.getCookies", { urls: [origin] });
+    return cookies.find(c => c.name === "authjs.session-token")?.expires;
+  }
   async function logout(email) {
+    assert.ok(await sessionExpiry());
     assert.equal((await session()).user.email, email);
     await evaluate(`(()=>{const btn=Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Salir')); if(!btn) throw new Error('no salir'); btn.click();})()`);
     await waitFor('location.origin === ' + JSON.stringify(origin) + ' && location.pathname === "/admin/login" && !!document.querySelector("input[type=email]")', "logout redirect");
@@ -289,9 +294,10 @@ try {
     assert.equal(nav.errorText, undefined);
     await waitFor('location.origin === ' + JSON.stringify(origin) + ' && location.pathname === "/admin/login" && new URL(location.href).searchParams.get("callbackUrl") === "/admin/productos" && !!document.querySelector("input[type=email]")', "protected redirect");
     assert.equal(await session(), null);
+    assert.equal(await sessionExpiry(), undefined);
     console.log("LOGOUT_PROTECTED_OK");
   }
-  await logout(adminEmail);
+
 
   const db = new DatabaseSync(dbPath);
   function snapshot() {
@@ -322,7 +328,129 @@ try {
     assert.equal(snapshot(), before);
   }
 
+  async function multiDevice() {
+    const manager = sessionId;
+    const email = "multi@example.invalid";
+    const oldKey = randomBytes(20).toString("hex");
+    const newKey = " " + randomBytes(20).toString("hex") + " ";
+    const row = () => db.prepare("SELECT id, sessionVersion, activo, rol FROM usuarios WHERE nombre=?").get("MultiTest");
+    async function saveUser() {
+      await clickSel('form button[type="submit"]');
+      await waitFor('location.pathname==="/admin/usuarios" && !!document.querySelector("table")', "saved user");
+    }
+    await goto("/admin/usuarios/nuevo");
+    await setNative("form input[required]", "MultiTest");
+    await setNative("form input[type=email]", email);
+    await setNative("form input[autocomplete=new-password]", oldKey);
+    await saveUser();
+    const id = row().id;
+    assert.equal(row().sessionVersion, 1);
+    async function device() {
+      const { browserContextId } = await send("Target.createBrowserContext");
+      const tab = await send("Target.createTarget", { url: "about:blank", browserContextId });
+      ({ sessionId } = await send("Target.attachToTarget", { targetId: tab.targetId, flatten: true }));
+      await call("Runtime.enable");
+      await call("Page.enable");
+      await call("Network.enable");
+      await login(email, oldKey);
+      assert.equal((await session()).user.sessionVersion, 1);
+      return sessionId;
+    }
+    const first = await device();
+    await goto("/admin/productos/nuevo");
+    await setNative("form input[required]", "Mutación denegada");
+    await setNative("form textarea", "Producto sintético");
+    await setSelect("form select", "Prueba");
+    const second = await device();
+    const expiry = await sessionExpiry();
+    sessionId = manager;
+    await goto("/admin/usuarios/" + id);
+    await setNative("form input[autocomplete=new-password]", newKey);
+    await saveUser();
+    assert.equal(row().sessionVersion, 2);
+    const before = snapshot();
+    sessionId = first;
+    await clickSel('form button[type="submit"]');
+    await waitFor('location.pathname==="/admin/login" && location.search==="?expired=1"', "revoked action");
+    assert.equal(snapshot(), before);
+
+    async function rejected(version) {
+      const initial = snapshot();
+      const response = await session();
+      assert.equal(response.user.sessionVersion, version);
+      await deniedUpload("productos", 401);
+      await call("Page.navigate", { url: origin + "/admin/productos" });
+      await waitFor('location.pathname==="/admin/login" && location.search==="?expired=1" && !!document.querySelector("input[type=email]")', "expired session");
+      assert.equal(snapshot(), initial);
+    }
+    await rejected(1);
+    sessionId = second;
+    await rejected(1);
+    assert.ok(await sessionExpiry() > expiry, "renovación de cookie");
+    assert.equal(snapshot(), before);
+    console.log("GLOBAL_REVOCATION_RENEWAL_OK");
+    await setNative("input[type=email]", email);
+    await setNative("input[autocomplete=current-password]", oldKey);
+    await clickSel('button[type="submit"]');
+    await waitFor('document.body.innerText.includes("Credenciales inválidas")', "old password rejected");
+    await login(email, newKey);
+    assert.equal((await session()).user.sessionVersion, 2);
+    console.log("REAUTHENTICATION_OK");
+
+    async function edit(change, version) {
+      sessionId = manager;
+      await goto("/admin/usuarios/" + id);
+      await change();
+      await saveUser();
+      assert.equal(row().sessionVersion, version);
+      sessionId = second;
+    }
+    await edit(() => setSelect("form select", "Administrador"), 3);
+    assert.equal(row().rol, "ADMIN");
+    await rejected(2);
+    await login(email, newKey);
+    await goto("/admin/usuarios");
+    const toggle = () => clickSel("form input[type=checkbox]");
+    await edit(toggle, 4);
+    assert.equal(row().activo, 0);
+    await rejected(3);
+    await edit(toggle, 5);
+    assert.equal(row().activo, 1);
+    await rejected(3);
+    await login(email, newKey);
+    assert.equal((await session()).user.sessionVersion, 5);
+    const changedEmail = "changed@example.invalid";
+    await edit(() => setNative("form input[type=email]", changedEmail), 6);
+    await rejected(5);
+    await login(changedEmail, newKey);
+    assert.equal((await session()).user.sessionVersion, 6);
+    console.log("EMAIL_REVOCATION_OK");
+    const finalKey = randomBytes(20).toString("hex");
+    await goto("/admin/usuarios/" + id);
+    await setNative("form input[autocomplete=new-password]", finalKey);
+    await clickSel('form button[type="submit"]');
+    await waitFor('location.pathname==="/admin/login" && location.search==="?expired=1"', "self revocation");
+    assert.equal(row().sessionVersion, 7);
+    await rejected(6);
+    await login(changedEmail, finalKey);
+    assert.equal((await session()).user.sessionVersion, 7);
+    console.log("SELF_REVOCATION_OK");
+    sessionId = manager;
+    await goto("/admin/usuarios");
+    await clickSel('button[aria-label="Eliminar MultiTest"]');
+    await waitFor('!!document.querySelector("[role=dialog]")');
+    await evaluate(`[...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent.trim()==='Eliminar').click()`);
+    await waitFor('!document.querySelector("[role=dialog]") && !document.body.innerText.includes("MultiTest")', "delete user");
+    assert.equal(row(), undefined);
+    sessionId = second;
+    await rejected(7);
+    console.log("ROLE_REACTIVATION_DELETE_OK");
+    sessionId = manager;
+  }
+
   try {
+    await multiDevice();
+    await logout(adminEmail);
     await deniedUpload("productos", 401);
     const { browserContextId } = await send("Target.createBrowserContext");
     const tab = await send("Target.createTarget", { url: "about:blank", browserContextId });

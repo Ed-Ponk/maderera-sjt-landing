@@ -44,6 +44,7 @@ describe("Contratos Zod", () => {
 
 describe("Server Actions y SQLite sintética", () => {
   let invalidations = 0;
+  let version: unknown = 1;
   let sessionId: string | undefined;
   let prisma: typeof import("../src/shared/lib/prisma").prisma;
   let contacts: typeof import("../src/admin/contactos/actions");
@@ -70,7 +71,7 @@ describe("Server Actions y SQLite sintética", () => {
     // Las fronteras de Next se sustituyen antes de importar las acciones.
     // requireRole, la lectura de usuario activo, Prisma y bcrypt son reales.
     substitute("../src/admin/auth/auth", {
-      auth: async () => sessionId ? { user: { id: sessionId, sessionVersion: 1, rol: "ADMIN" } } : null,
+      auth: async () => sessionId ? { user: { id: sessionId, sessionVersion: version, rol: "ADMIN" } } : null,
     });
     substitute("next/cache", { revalidatePath: () => { invalidations++; } });
     ({ prisma } = await import("../src/shared/lib/prisma"));
@@ -356,12 +357,14 @@ describe("Server Actions y SQLite sintética", () => {
 
   it("deniega ante rol ausente, desconocido o error de consulta", async () => {
     sessionId = "editor";
+    const { verifyCredentials } = await import("../src/admin/auth/verify-credentials");
     const before = await snapshot();
     for (const rol of ["", "OTRO"]) {
       await prisma.$executeRaw`UPDATE usuarios SET rol = ${rol} WHERE id = 'editor'`;
       try {
         await assert.rejects(products.createProducto(product), /NEXT_REDIRECT/);
         await assert.rejects(products.deleteProducto("missing"), /No autenticado/);
+        assert.equal(await verifyCredentials({ email: "editor@example.invalid", password }), null);
       } finally {
         await prisma.$executeRaw`UPDATE usuarios SET rol = 'ADMIN' WHERE id = 'editor'`;
       }
@@ -401,5 +404,274 @@ describe("Server Actions y SQLite sintética", () => {
     }
     assert.equal(count, 26);
     assert.equal(await snapshot(), before);
+  });
+
+  it("cuenta puntos de código y bytes sin recortar ni normalizar", async () => {
+    const bcrypt = load("bcryptjs") as typeof import("bcryptjs").default;
+    const { verifyCredentials } = await import("../src/admin/auth/verify-credentials");
+    const email = "bytes@example.invalid";
+    const exact = "😀".repeat(18);
+    for (const [value, valid] of [
+      ["a".repeat(14), false], ["😀".repeat(15), true], ["a".repeat(15), true],
+      [exact, true], [exact + "x", false], ["á".repeat(37), false], ["x".repeat(73), false],
+      ["  !@#ñ😀   12345 ", true], ["a".repeat(16) + "\ud800", false],
+    ] as const) {
+      const input = { ...data, email, rol: "VENDEDOR" as const, password: value };
+      assert.equal(createUsuarioSchema.safeParse(input).success, valid);
+      assert.equal(updateUsuarioSchema.safeParse(input).success, valid);
+    }
+    sessionId = "editor";
+    assert.equal((await actions.createUsuario({ ...data, email, rol: "VENDEDOR", password: exact })).ok, true);
+    const initial = await prisma.usuario.findUniqueOrThrow({ where: { email } });
+    assert.equal((await verifyCredentials({ email, password: exact }))?.sessionVersion, 1);
+    const before = await snapshot();
+    for (const value of ["", "x".repeat(14), exact + "x"]) {
+      assert.equal((await actions.updateUsuario(initial.id, { ...data, email, password: value })).ok, false);
+      assert.equal(await verifyCredentials({ email, password: value }), null);
+    }
+    assert.equal(await snapshot(), before);
+    const spaced = "  ¡Clave 😀 " + randomBytes(10).toString("hex") + " ";
+    const input = { ...data, email, password: spaced };
+    assert.equal((await actions.updateUsuario(initial.id, input)).ok, true);
+    const changed = await prisma.usuario.findUniqueOrThrow({ where: { email } });
+    assert.equal(changed.sessionVersion, 2);
+    assert.equal(bcrypt.getRounds(changed.passwordHash), 12);
+    assert.ok(changed.passwordHash !== initial.passwordHash);
+    assert.equal(await verifyCredentials({ email, password: exact }), null);
+    assert.equal(await verifyCredentials({ email, password: spaced.trim() }), null);
+    assert.equal((await verifyCredentials(input))?.sessionVersion, 2);
+    assert.equal((await actions.updateUsuario(initial.id, { ...input, nombre: "Nuevo nombre" })).ok, true);
+    const same = await prisma.usuario.findUniqueOrThrow({ where: { email } });
+    assert.equal(same.sessionVersion, 2);
+    assert.ok(same.passwordHash !== changed.passwordHash);
+    assert.ok(await verifyPassword(spaced, same.passwordHash));
+    assert.equal((await verifyCredentials(input))?.sessionVersion, 2);
+    assert.equal((await actions.updateUsuario(initial.id, { nombre: "Solo nombre", email })).ok, true);
+    const omitted = await prisma.usuario.findUniqueOrThrow({ where: { email } });
+    assert.ok(omitted.passwordHash === same.passwordHash);
+    assert.equal(omitted.sessionVersion, 2);
+    const legacy = randomBytes(5).toString("hex");
+    await prisma.usuario.update({ where: { email }, data: { passwordHash: await bcrypt.hash(legacy, 12) } });
+    assert.ok(await verifyCredentials({ email, password: legacy }));
+    assert.equal(await verifyCredentials({ email, password: " " + legacy }), null);
+    assert.equal(await verifyCredentials({ email: "missing@example.invalid", password: legacy }), null);
+    assert.equal((await actions.setActivo(initial.id, false)).ok, true);
+    assert.equal(await verifyCredentials({ email, password: legacy }), null);
+    assert.equal((await actions.deleteUsuario(initial.id)).ok, true);
+  });
+
+  it("rechaza JWT inválidos, expirados y actualizaciones de versión desde cliente", async () => {
+    const { authConfig } = await import("../src/admin/auth/config");
+    const { encode, decode } = await import("next-auth/jwt");
+    const { requirePanelAccess } = await import("../src/admin/auth/current-user");
+    const jwt = authConfig.callbacks!.jwt!;
+    sessionId = "editor";
+    const before = await snapshot();
+    for (version of [undefined, null, "1", 0, -1, 1.1, 2147483648, NaN]) {
+      assert.equal(await jwt({ token: { id: "editor", sessionVersion: version as number }, trigger: "update",
+        session: { sessionVersion: 1 } } as Parameters<typeof jwt>[0]), null);
+      await assert.rejects(requirePanelAccess(), /NEXT_REDIRECT/);
+    }
+    version = 1;
+    const refreshed = await jwt({ token: { id: "editor", sessionVersion: 1 }, trigger: "update",
+      session: { user: { sessionVersion: 2 }, sessionVersion: 2 } } as Parameters<typeof jwt>[0]);
+    assert.equal(refreshed?.sessionVersion, 1);
+    const opts = { secret: randomBytes(32).toString("hex"), salt: "synthetic" };
+    const token = await encode({ ...opts, token: refreshed!, maxAge: authConfig.session!.maxAge });
+    const decoded = await decode({ ...opts, token });
+    assert.equal(decoded!.exp! - decoded!.iat!, 86400);
+    const expired = await encode({ ...opts, token: refreshed!, maxAge: -60 });
+    await assert.rejects(decode({ ...opts, token: expired }), { code: "ERR_JWT_EXPIRED" });
+    assert.equal(await snapshot(), before);
+  });
+
+  it("revoca por correo, cambios combinados y reactivación sin desbordamiento", async () => {
+    const { getCurrentUser } = await import("../src/admin/auth/current-user");
+    sessionId = "editor";
+    const id = "ventas";
+    const where = { id };
+    const read = () => prisma.usuario.findUniqueOrThrow({ where });
+    const edit = { nombre: "Ventas", email: "otro@example.invalid" };
+    assert.equal((await actions.updateUsuario(id, edit)).ok, true);
+    assert.equal((await read()).sessionVersion, 2);
+    sessionId = id;
+    assert.equal(await getCurrentUser(), null);
+    version = 2;
+    assert.ok(await getCurrentUser());
+    sessionId = "editor";
+    version = 1;
+    assert.equal((await actions.updateUsuario(id, { ...edit, email: "third@example.invalid", activo: false,
+      rol: "ADMIN", password: randomBytes(20).toString("hex") })).ok, true);
+    assert.equal((await read()).sessionVersion, 3);
+    assert.equal((await actions.setActivo(id, true)).ok, true);
+    assert.equal((await actions.setActivo(id, true)).ok, true);
+    assert.equal((await read()).sessionVersion, 4);
+    sessionId = id;
+    version = 2;
+    assert.equal(await getCurrentUser(), null);
+    sessionId = "editor";
+    version = 1;
+    await prisma.usuario.update({ where, data: { sessionVersion: 2147483647 } });
+    const before = await snapshot();
+    assert.equal((await actions.setActivo(id, false)).ok, false);
+    assert.equal(await snapshot(), before);
+    await prisma.usuario.delete({ where });
+  });
+
+  it("coordina la comparación bcrypt con cambios concurrentes de correo y contraseña", async t => {
+    const bcrypt = load("bcryptjs") as typeof import("bcryptjs").default;
+    const { verifyCredentials } = await import("../src/admin/auth/verify-credentials");
+    const { PrismaClient } = await import("@prisma/client");
+    const other = new PrismaClient();
+    const email = "login@example.invalid";
+    sessionId = "editor";
+    try {
+      for (const change of ["email", "password"]) {
+        const user = await other.usuario.create({ data: { nombre: "Login", email, rol: "VENDEDOR", passwordHash: await hashPassword(password) } });
+        const gate = Promise.withResolvers<void>();
+        const resume = Promise.withResolvers<void>();
+        const compare = bcrypt.compare;
+        const mock = t.mock.method(bcrypt, "compare", async (plain: string, hash: string) => {
+          const result = await compare(plain, hash);
+          gate.resolve();
+          await resume.promise;
+          return result;
+        });
+        const pending = verifyCredentials({ email, password });
+        await Promise.race([gate.promise, pending.then(() => assert.fail("Falta barrera bcrypt"))]);
+        mock.mock.restore();
+        try {
+          const input = { nombre: "Login", email, [change]: change === "email" ? "nuevo@example.invalid" : randomBytes(20).toString("hex") };
+          assert.equal((await actions.updateUsuario(user.id, input)).ok, true);
+        } finally { resume.resolve(); }
+        assert.equal(await pending, null);
+        assert.equal((await other.usuario.findUniqueOrThrow({ where: { id: user.id } })).sessionVersion, 2);
+        await other.usuario.delete({ where: { id: user.id } });
+      }
+      const mock = t.mock.method(bcrypt, "compare", () => assert.fail("bcrypt no debe recibir más de 72 bytes"));
+      assert.equal(await verifyCredentials({ email, password: "a".repeat(73) }), null);
+      assert.equal(mock.mock.callCount(), 0);
+      console.log("LOGIN_RACE_OK");
+    } finally { await other.$disconnect(); }
+  });
+
+  it("serializa administradores con dos clientes, rollback, conflicto y revocación del actor", async () => {
+    const { PrismaClient } = await import("@prisma/client");
+    const { applyUserChange, writeUser, Denied } = await import("../src/admin/usuarios/write");
+    type Mutation = import("../src/admin/usuarios/write").Mutation;
+    const other = new PrismaClient({ datasourceUrl: process.env.DATABASE_URL + "?connection_limit=1&socket_timeout=1" });
+    const actor = (id: string) => ({ id, sessionVersion: 1 });
+    const active = () => prisma.usuario.count({ where: { activo: true, rol: "ADMIN" } });
+    const hash = await hashPassword(password);
+    const add = (id: string) => prisma.usuario.create({ data: {
+      id, email: id + "@example.invalid", nombre: id, rol: "ADMIN", passwordHash: hash,
+    } });
+    const drop = (id: string, mode: string): Mutation => mode === "delete" ? { kind: "delete", id }
+      : { kind: "edit", id, fields: mode === "role" ? { rol: "VENDEDOR" } : { activo: false } };
+    const editor = actor("editor");
+    sessionId = editor.id;
+    assert.equal(await active(), 1);
+    const before = await snapshot();
+    assert.equal((await actions.deleteUsuario(editor.id)).ok, false);
+    assert.equal((await actions.setActivo(editor.id, false)).ok, false);
+    assert.equal((await actions.updateUsuario(editor.id, { ...data, rol: "VENDEDOR", activo: false })).ok, false);
+    assert.equal(await snapshot(), before);
+    try {
+      await other.$connect();
+      // Barrera común tras abrir ambas conexiones. Se exige exactamente un compromiso.
+      for (const [a, b] of [["off", "off"], ["delete", "delete"], ["role", "role"], ["delete", "off"], ["role", "delete"]]) {
+        await add("peer");
+        assert.equal(await active(), 2);
+        const start = Promise.withResolvers<void>();
+        const tasks = ([prisma, other] as const).map(async (client, index) => {
+          const id = index ? "peer" : "editor";
+          await start.promise;
+          return writeUser(client, actor(id), drop(id, index ? b : a));
+        });
+        start.resolve();
+        const results = await Promise.allSettled(tasks);
+        assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+        const rejected = results.find(r => r.status === "rejected");
+        assert.ok(rejected?.reason instanceof Denied);
+        assert.match(rejected.reason.message, /administrador activo/);
+        assert.equal(await active(), 1);
+        // Restaurar solo la identidad sintética para la siguiente pareja.
+        if (await prisma.usuario.findUnique({ where: { id: "editor" } })) {
+          await prisma.usuario.update({ where: { id: "editor" }, data: { rol: "ADMIN", activo: true, sessionVersion: 1 } });
+        } else await add("editor");
+        await prisma.usuario.deleteMany({ where: { id: "peer" } });
+      }
+      await add("peer");
+      await add("third");
+      const emailChange = (email: string): Mutation => ({ kind: "edit", id: "third", fields: { email } });
+      await Promise.all([writeUser(prisma, editor, emailChange("first@example.invalid")),
+        writeUser(other, editor, emailChange("second@example.invalid"))]);
+      const third = () => prisma.usuario.findUniqueOrThrow({ where: { id: "third" } });
+      assert.equal((await third()).sessionVersion, 3);
+      assert.equal(await active(), 3);
+      const state = await snapshot();
+      await assert.rejects(prisma.$transaction(async tx => {
+        await applyUserChange(tx, editor, drop("peer", "delete"));
+        throw Error("rollback sintético");
+      }), /rollback sintético/);
+      assert.equal(await snapshot(), state);
+      // Mantener el escritor hasta observar un conflicto real en el segundo cliente.
+      await prisma.$transaction(async tx => {
+        await tx.$executeRaw`UPDATE usuarios SET activo=activo WHERE 0`;
+        await assert.rejects(writeUser(other, editor, drop("third", "delete")), (error: { code: string }) => {
+          console.log("SQLITE_CONFLICT", error.code);
+          return ["P1008", "P2028", "P2034"].includes(error.code);
+        });
+      }, { timeout: 15000 });
+      assert.equal(await snapshot(), state);
+      let concurrent: Promise<boolean> | undefined;
+      await prisma.$transaction(async tx => {
+        await applyUserChange(tx, editor, drop("peer", "off"));
+        concurrent = writeUser(other, actor("peer"), drop("third", "delete"));
+        await tx.usuario.count();
+      });
+      await assert.rejects(concurrent!, /Sesión no válida/);
+      assert.equal((await third()).sessionVersion, 3);
+      assert.equal(await active(), 2);
+      const sameTarget = await Promise.allSettled([writeUser(prisma, editor, drop("third", "delete")),
+        writeUser(other, editor, drop("third", "delete"))]);
+      assert.equal(sameTarget.filter(r => r.status === "fulfilled").length, 1);
+      assert.equal(await active(), 1);
+      assert.equal(await prisma.usuario.count({ where: { id: "third" } }), 0);
+      console.log("CONCURRENT_ADMIN_INVARIANT_OK");
+    } finally { await other.$disconnect(); }
+  });
+
+  it("ensaya recuperación autorizada del único ADMIN sin sesión y conserva su identidad", async () => {
+    const { verifyCredentials } = await import("../src/admin/auth/verify-credentials");
+    const { getCurrentUser } = await import("../src/admin/auth/current-user");
+    const bcrypt = load("bcryptjs") as typeof import("bcryptjs").default;
+    const where = { id: "editor" };
+    const active = { rol: "ADMIN" as const, activo: true };
+    assert.equal(await prisma.usuario.count({ where: active }), 1);
+    const legacy = randomBytes(40).toString("hex");
+    const user = await prisma.usuario.update({ where, data: { passwordHash: await bcrypt.hash(legacy, 12) } });
+    assert.equal(await verifyCredentials({ email: user.email, password: legacy }), null);
+    sessionId = undefined;
+    const replacement = randomBytes(20).toString("hex");
+    const passwordHash = await hashPassword(replacement);
+    // Simulación limitada a la fixture. No hay una vía de recuperación en la aplicación.
+    await prisma.$transaction(async tx => {
+      const changed = await tx.usuario.updateMany({
+        where: { ...where, ...active, sessionVersion: user.sessionVersion },
+        data: { passwordHash, sessionVersion: { increment: 1 } },
+      });
+      assert.equal(changed.count, 1);
+      assert.equal(await tx.usuario.count({ where: active }), 1);
+    });
+    sessionId = user.id;
+    version = user.sessionVersion;
+    assert.equal(await getCurrentUser(), null);
+    const identity = await verifyCredentials({ email: user.email, password: replacement });
+    assert.equal(identity?.id, user.id);
+    assert.equal(identity?.sessionVersion, user.sessionVersion + 1);
+    version = identity!.sessionVersion;
+    assert.equal((await getCurrentUser())?.rol, "ADMIN");
+    console.log("SYNTHETIC_RECOVERY_OK");
   });
 });
