@@ -51,3 +51,7 @@ Texto informativo por sede en America/Lima. Horario especial dominical por defin
 ## ADR-012 — Disponibilidad desconocida
 
 Una relación ausente se presenta como «Disponibilidad por confirmar». No persistir un cuarto estado. Un error de consulta se propaga.
+
+## Trazabilidad de ADR-004
+
+La [matriz de autorización](AUTHORIZATION.md) detalla la aplicación de la decisión en 4.2 sin modificarla. Sustituir una asociación de imagen no concede permiso para borrar archivos.

@@ -274,3 +274,7 @@ Fase 4.1.1 cerrada técnicamente en el alcance autorizado de Linux x64 bajo WSL2
 | 18 | Chromium y E2E | PASS | Tres ejecuciones completas, dos estados del cotizador |
 | 19 | Windows y CI/CD | PASS | Revisión estática y límites registrados. Ejecución Linux en WSL2 |
 | 20 | Documentación y restricciones | PASS | Cuatro documentos, sin cambios funcionales ni despliegue |
+
+## Fase 4.2 — Control de acceso administrativo
+
+[Inventario, pruebas y límites](AUTHORIZATION.md). F4-REV-002 cubierto en el panel, acciones y cargas revisadas. F4-REV-008 parcial. Mantener abiertas las decisiones de sesiones, concurrencia, abuso y almacenamiento. La revisión de permisos no autoriza producción ni las intervenciones posteriores.

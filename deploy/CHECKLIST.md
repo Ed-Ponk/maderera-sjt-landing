@@ -49,3 +49,8 @@ El proveedor debe confirmar cada punto por escrito o mediante evidencia del plan
 - [ ] Comprobar Auth.js, /admin, cookies, expiración, noindex, permisos y subida autenticada cercana al límite.
 - [ ] Validar inicio, catálogo tras redirección, sedes, imágenes, contacto por sede, robots y sitemap. Revisar logs y recuperación tras reinicio.
 - [ ] Obtener aprobación de lanzamiento independiente.
+
+## Autorización administrativa
+
+- [ ] Repetir en entorno sintético la [matriz de acceso](../docs/production/AUTHORIZATION.md) con ambos roles, cotizador en ambos estados y Chromium obligatorio. Exigir persistencia de las operaciones permitidas y ausencia de cambios en datos y archivos tras denegaciones.
+- [ ] Verificar con la misma sesión la pérdida de acceso tras baja o eliminación. Revisar por separado las limitaciones de revocación y concurrencia antes del lanzamiento. Producción NO-GO.
