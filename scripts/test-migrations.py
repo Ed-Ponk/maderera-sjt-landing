@@ -1,4 +1,4 @@
-"""Exercise only the two checked-in migrations on disposable synthetic files."""
+"""Exercise the checked-in migrations on disposable synthetic files."""
 import os
 import sqlite3
 import subprocess
@@ -77,6 +77,29 @@ def exercise(root, previous):
                 for name, rows in before.items():
                     check(backup.execute(f'SELECT * FROM "{name}"').fetchall() == rows)
     copy("migrations/" + delta)
+    version = "0003_session_version/migration.sql"
+    if previous:
+        run("deploy")
+        with closing(sqlite3.connect(db)) as conn:
+            baseline = {name: conn.execute(f'SELECT * FROM "{name}"').fetchall() for name in before}
+            with closing(sqlite3.connect(root / "phase42.db")) as backup:
+                conn.backup(backup)
+        # Fallo real de deploy en una copia desechable. Restaurar también el historial.
+        copy("migrations/" + version)
+        script = root / "migrations" / version
+        script.write_text(script.read_text() + "SELECT * FROM missing_test_table;")
+        try:
+            run("deploy")
+            raise AssertionError("Expected migration failure")
+        except subprocess.CalledProcessError:
+            pass
+        with closing(sqlite3.connect(root / "phase42.db")) as backup, closing(sqlite3.connect(db)) as conn:
+            backup.backup(conn)
+            check(conn.execute("PRAGMA integrity_check").fetchone() == ("ok",))
+            for name, rows in baseline.items():
+                check(conn.execute(f'SELECT * FROM "{name}"').fetchall() == rows)
+    copy("migrations/" + version)
+    run("deploy")
     run("deploy")
     run("diff", "--from-schema-datasource", "schema.prisma", "--to-schema-datamodel", "schema.prisma", "--exit-code")
     with closing(sqlite3.connect(db)) as conn:
@@ -84,6 +107,8 @@ def exercise(root, previous):
         if previous:
             for name, rows in before.items():
                 expected = [rows[0] + (None, None)] if name == "sedes" else rows
+                if name == "usuarios":
+                    expected = [rows[0] + (1,)]
                 check(conn.execute(f'SELECT * FROM "{name}"').fetchall() == expected)
             conn.execute("UPDATE sedes SET contactoId='c'")
             try:
