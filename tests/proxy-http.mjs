@@ -133,6 +133,54 @@ try {
   assert.equal(image.headers.get("content-type"),"image/webp");
   assert.equal((await sharp(Buffer.from(await image.arrayBuffer())).metadata()).width,8);
   console.log("AUTHENTICATED_UPLOAD_HTTP_RECOVERY_OK");
+  assert.equal(image.headers.get("x-content-type-options"),"nosniff");
+  assert.equal((await fetch(origin+url+".part")).status,404);
+  const boundary = "sjtFixture";
+  const multipart = "multipart/form-data; boundary="+boundary;
+  const start = "--"+boundary+'\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\nContent-Type: image/png\r\n\r\n';
+  const end = "\r\n--"+boundary+"--\r\n";
+  const headers = {cookie:sessionCookie,"content-type":multipart,"x-sjt-client-ip":"192.0.2.32"};
+  const slow = () => {
+    const req=request(direct+"/api/uploads?target=productos",{method:"POST",headers});
+    req.on("error",()=>{});
+    req.write(start);
+    return req;
+  };
+  const slots=async count=>{
+    const deadline=now()+5000;
+    while(globalThis[Symbol.for("sjt.admin.images.active.v1")]?.size!==count) {
+      assert.ok(now()<deadline,"plazas compartidas "+count);
+      await new Promise(resolve=>setTimeout(resolve,10));
+    }
+  };
+  const a=slow(), b=slow();
+  try {
+    await slots(2);
+    const busy=await post(form);
+    assert.equal(busy.status,503);
+    assert.equal(busy.headers.get("retry-after"),"3");
+    b.destroy();
+    await slots(1);
+    const response=once(a,"response");
+    a.write(png);
+    a.end(end);
+    const [finished]=await response;
+    assert.equal(finished.statusCode,200);
+    finished.resume();
+    await slots(0);
+  } finally { a.destroy(); b.destroy(); }
+  assert.equal((await post(form)).status,200);
+  console.log("IMAGE_COMPILED_SHARED_STATE_OK");
+  const many=new FormData();
+  many.append("file",form.get("file"));
+  many.append("extra","bad");
+  assert.equal((await post(many)).status,400);
+  assert.equal((await fetch(endpoint,{method:"POST",headers,body:Buffer.alloc(6*1024*1024+1)})).status,413);
+  const invalid=new FormData();
+  invalid.append("file",new Blob([png],{type:"image/jpeg"}),"photo.jpg");
+  assert.equal((await post(invalid)).status,415);
+  await slots(0);
+  console.log("IMAGE_HTTP_CONTRACT_OK");
 } finally {
   for (const server of [proxy,backend]) {
     server.close();

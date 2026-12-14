@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import shutil
 import sqlite3
+import stat
 import subprocess
 import tempfile
 import time
@@ -22,7 +23,7 @@ def check(condition, message):
 
 FILES = ("package.json", "tsconfig.json", "prisma/schema.prisma", "prisma/seed.ts",
          "scripts/backup-db.sh", "scripts/backup.ts", "src/shared/lib/prisma.ts",
-         "src/shared/lib/storage.ts", "src/shared/lib/utils.ts", "src/admin/lib/images.ts",
+         "src/shared/lib/storage.ts", "src/shared/lib/utils.ts", "src/admin/lib/images.ts", "src/admin/lib/image-input.ts", "src/admin/lib/image-reference.ts",
          "src/admin/auth/password.ts", "src/admin/auth/policy.ts")
 PACKAGES = ("prisma", "@prisma/client", "sharp", "tsx", "clsx", "tailwind-merge", "bcryptjs")
 
@@ -123,7 +124,7 @@ def state(folder):
     return result
 
 
-def verify_manifest(snapshot, key):
+def verify_manifest(snapshot, key, published):
     raw = (snapshot / "manifest.json").read_bytes()
     doc = json.loads(raw)
     check(hmac.compare_digest(hmac.digest(key, raw, "sha256").hex(),
@@ -132,7 +133,7 @@ def verify_manifest(snapshot, key):
           snapshot.name == "sjt-test-" + doc["id"], "Identidad de la copia")
     items = {f["path"]: f for f in doc["entries"]}
     check(len(items) == len(doc["entries"]) and set(items) ==
-          {"snapshot.db", "images", "images/test.png"}, "Inventario incompleto")
+          {"snapshot.db", "images", "images/test.png", "images/productos", "images/productos/" + published.name}, "Inventario incompleto")
     for name, record in items.items():
         file = snapshot / name
         if file.is_file():
@@ -351,6 +352,8 @@ def exercise(root):
     check(not os.path.lexists(db), "La base debe ser nueva")
     run(*prisma, "db", "push", "--skip-generate")
     check(db.is_file() and db.resolve() == db, "No se inicializó test.db")
+    schema_after = (app / "prisma/schema.prisma").read_text()
+    check(schema_after.split("generator client", 1)[0] == datasource, "Schema alterado")
     print("Prisma validate, generate y db push solo en test.db: OK")
     run(*tsx, "-e", """
       const {prisma}=require('./src/shared/lib/prisma');
@@ -363,8 +366,8 @@ def exercise(root):
         conn = sqlite3.connect(file.as_uri() + "?mode=ro", uri=True)
         try:
             check(conn.execute("PRAGMA integrity_check").fetchall() == [("ok",)], "Integridad")
-            check(conn.execute("SELECT key,value FROM site_content").fetchall() ==
-                  [("test-only", "synthetic")], "Contenido")
+            rows = conn.execute("SELECT key,value FROM site_content ORDER BY key").fetchall()
+            check(("test-only", "synthetic") in rows, "Contenido")
         finally:
             conn.close()
 
@@ -462,6 +465,33 @@ def exercise(root):
         IMAGES_ROOT=str(root / "other"))
     verify(db)
     print("Semilla denegada antes de borrar. Rutas ajenas rechazadas.")
+    run(*tsx, "-e", """const {publishImage}=require('./src/admin/lib/images');
+      require('sharp')({create:{width:3,height:3,channels:3,background:'red'}})
+        .webp().toBuffer().then(data=>publishImage(data,'productos'))""")
+    published, = (images / "productos").glob("*.webp")
+    shared_url = "/uploads/productos/" + published.name
+    shared_hash = hashlib.sha256(published.read_bytes()).hexdigest()
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute("INSERT INTO categorias(id,nombre,slug,createdAt,updatedAt) VALUES('cat-s','Sintetica','sintetica',datetime('now'),datetime('now'))")
+        conn.execute("""INSERT INTO productos(id,nombre,slug,descripcion,tipoProducto,categoriaId,imagenUrl,createdAt,updatedAt)
+                         VALUES('p1','Uno','uno','d','ACABADO','cat-s',?,datetime('now'),datetime('now'))""", (shared_url,))
+        conn.execute("""INSERT INTO productos(id,nombre,slug,descripcion,tipoProducto,categoriaId,imagenUrl,createdAt,updatedAt)
+                         VALUES('p2','Dos','dos','d','ACABADO','cat-s',?,datetime('now'),datetime('now'))""", (shared_url,))
+        conn.execute("INSERT INTO producto_imagenes(id,productoId,url,orden) VALUES('i1','p1',?,0)", (shared_url,))
+        conn.execute("INSERT INTO producto_imagenes(id,productoId,url,orden) VALUES('i2','p2',?,0)", (shared_url,))
+        conn.execute("INSERT INTO site_content(key,value,updatedAt) VALUES('inicio_hero_imagen',?,datetime('now'))", (shared_url,))
+        conn.commit()
+    finally:
+        conn.close()
+    pending = root / "images.pending/interrupted.part"
+    pending.write_bytes(b"partial")
+    run(backup, reject=True)
+    pending.unlink()
+    os.link(published, pending)
+    run(backup, reject=True)
+    check(published.stat().st_nlink == 2 and not list(backups.iterdir()), "Enlace alterado")
+    pending.unlink()
     image = images / "test.png"
     run("node", "-e", """require('sharp')({create:{width:2,height:2,channels:3,
         background:'white'}}).png().toFile(process.env.IMAGES_ROOT+'/test.png')""")
@@ -482,7 +512,7 @@ def exercise(root):
     check((snapshot / "COMPLETE").is_file(), "Copia incompleta")
     for file in snapshot.rglob("*"):
         check(file.stat().st_mode & 0o077 == 0, "Permisos no privados")
-    verify_manifest(snapshot, bytes.fromhex(env["BACKUP_HMAC_KEY"]))
+    verify_manifest(snapshot, bytes.fromhex(env["BACKUP_HMAC_KEY"]), published)
     restored = root / "restore"
     restored.mkdir()
     with (snapshot / "snapshot.db").open("rb") as source, (restored / "copy.db").open("xb") as target:
@@ -491,6 +521,58 @@ def exercise(root):
     verify(restored / "copy.db")
     check((restored / "images/test.png").read_bytes() == image.read_bytes(), "Imagen distinta")
     verify(db)
+    restored_img = restored / "images/productos" / published.name
+    check(restored_img.read_bytes() == published.read_bytes(), "WebP restaurado distinto")
+    check(hashlib.sha256(restored_img.read_bytes()).hexdigest() == shared_hash, "SHA-256 distinto")
+    conn = sqlite3.connect(restored / "copy.db")
+    try:
+        check(conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok", "Integridad restaurada")
+        check(conn.execute("PRAGMA foreign_key_check").fetchall() == [], "FK restaurada")
+        refs = conn.execute("SELECT imagenUrl FROM productos ORDER BY id").fetchall()
+        refs += conn.execute("SELECT url FROM producto_imagenes ORDER BY id").fetchall()
+        refs += conn.execute("SELECT value FROM site_content WHERE key='inicio_hero_imagen'").fetchall()
+    finally:
+        conn.close()
+    check(all(r[0] == shared_url for r in refs) and len(refs) == 5, "Referencias compartidas alteradas")
+    info = restored_img.stat()
+    check(info.st_nlink == 1 and stat.S_ISREG(info.st_mode) and (info.st_mode & 0o777) == 0o600, "Permisos restaurados")
+    check(restored_img.read_bytes()[:12].startswith(b'RIFF') and restored_img.read_bytes()[8:12] == b'WEBP', "WebP restaurado")
+    probe_root = Path(tempfile.mkdtemp(prefix="sjt-test-"))
+    try:
+        probe_env = dict(env)
+        probe_env.update({
+            "SJT_ENV": "test",
+            "NODE_ENV": "test",
+            "SJT_TEST_ROOT": str(probe_root),
+            "DATABASE_URL": f"file:{probe_root / 'test.db'}",
+            "IMAGES_ROOT": str(probe_root / "images"),
+            "BACKUP_DIR": str(probe_root / "backups"),
+            "BACKUP_RETENTION": "disabled",
+            "QUOTATIONS_ENABLED": "false",
+            "PROBE_NAME": published.name,
+        })
+        (probe_root / "images" / "productos").mkdir(parents=True)
+        (probe_root / "backups").mkdir(parents=True)
+        (probe_root / ".synthetic").write_text("SJT-test-v1")
+        (probe_root / "test.db").touch()
+        shutil.copy2(restored_img, probe_root / "images" / "productos" / published.name)
+        probe = subprocess.run([
+            "node", "--import", "tsx", "--input-type=module", "-e",
+            "import {createHash} from 'node:crypto';"
+            "const m=await import('./src/app/uploads/[...path]/route.ts'); const GET=m.default?.GET;"
+            "const name=process.env.PROBE_NAME;"
+            "const res=await GET(new Request('http://localhost/uploads/productos/'+name),{params:Promise.resolve({path:['productos',name]})});"
+            "const b=Buffer.from(await res.arrayBuffer());"
+            "console.log(JSON.stringify({url:name,status:res.status,type:res.headers.get('content-type'),nosniff:res.headers.get('x-content-type-options'),len:b.length,sha:createHash('sha256').update(b).digest('hex')}));"
+        ], cwd=Path(__file__).resolve().parent.parent, env=probe_env, capture_output=True, text=True)
+        check(probe.returncode == 0, f"Entrega handler restaurado: {probe.stderr[-200:]}")
+        out = json.loads(probe.stdout.strip().splitlines()[-1])
+        expected = {"url": published.name, "status": 200, "type": "image/webp", "nosniff": "nosniff", "len": restored_img.stat().st_size, "sha": shared_hash}
+        check(out == expected, f"Entrega restaurada inesperada: {out} != {expected}")
+    finally:
+        shutil.rmtree(probe_root, ignore_errors=True)
+    print("IMAGE_SHARED_REFERENCE_RESTORE_OK")
+    print("IMAGE_BACKUP_RESTORE_OK")
     print("Copia, permisos, restauración, integridad, registro e imagen: OK")
     original = (db.read_bytes(), image.read_bytes())
     retention_tests(root, run, env, snapshot)

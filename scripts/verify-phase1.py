@@ -71,7 +71,7 @@ def initialize(app, root, env):
 def users(app, root, env):
     initialize(app, root, env)
     run(["node", "--import", "tsx",
-         "--test", "--test-isolation=none", "tests/usuarios.test.ts", "tests/commercial.test.ts", "tests/abuse.test.ts"], app, env)
+         "--test", "--test-isolation=none", "tests/usuarios.test.ts", "tests/commercial.test.ts", "tests/abuse.test.ts", "tests/images.test.ts"], app, env)
 
 
 def copy_sources(app):
@@ -84,6 +84,7 @@ def copy_sources(app):
               "tests/usuarios.test.ts", "tests/fixtures.mjs", "scripts/verify-phase1.py"]
     # Incluye fuentes nuevas durante la validación previa al commit.
     files = sorted(set(files + [
+        "src/admin/lib/image-input.ts", "src/admin/lib/image-reference.ts", "src/admin/lib/image-processing.ts",
         "src/admin/auth/client-ip.ts", "src/admin/auth/policy.ts", "src/admin/usuarios/write.ts",
         "tests/proxy-http.mjs", "tests/cart-browser.mjs", "tests/admin-e2e.mjs", "tests/commercial.test.ts", "src/cotizacion/components/CartAction.tsx",
         "src/shared/components/Commercial.tsx", "src/shared/lib/commercial.ts", "src/shared/lib/directory.ts",

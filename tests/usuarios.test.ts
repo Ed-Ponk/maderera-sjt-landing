@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createUsuarioSchema, updateUsuarioSchema } from "../src/admin/usuarios/schema";
@@ -65,6 +65,7 @@ describe("Server Actions y SQLite sintética", () => {
     restore.push(() => { entry.exports = original; });
   }
 
+  let changedImage: string, hero: string;
   before(async () => {
     assert.equal(process.env.SJT_ENV, "test");
     assert.equal(process.env.NODE_ENV, "test");
@@ -75,6 +76,13 @@ describe("Server Actions y SQLite sintética", () => {
     });
     substitute("next/cache", { revalidatePath: () => { invalidations++; } });
     ({ prisma } = await import("../src/shared/lib/prisma"));
+    const { publishImage } = await import("../src/admin/lib/images");
+    const sharp = (await import("sharp")).default;
+    const webp = await sharp({create:{width:3,height:4,channels:3,background:"red"}}).webp().toBuffer();
+    branch.imagenes[0] = await publishImage(webp, "sedes");
+    product.imagenes[0] = await publishImage(webp, "productos");
+    changedImage = await publishImage(webp, "productos");
+    hero = await publishImage(webp, "contenido");
     contacts = await import("../src/admin/contactos/actions");
     branches = await import("../src/admin/sedes/actions");
     products = await import("../src/admin/productos/actions");
@@ -252,19 +260,100 @@ describe("Server Actions y SQLite sintética", () => {
     assert.equal((await products.updateProducto(created.id, { ...product, estadosPorSede: { missing: "A_PEDIDO" } })).ok, false);
     assert.deepEqual(await snapshot(), before);
     assert.equal(process.env.SJT_ENV, "test");
+    const contents = () => [changedImage, product.imagenes[0]].map(ref =>
+      readFileSync(process.env.IMAGES_ROOT + ref.slice(8)));
+    const bytes = contents();
     await prisma.$executeRawUnsafe("CREATE TRIGGER reject_fixture BEFORE INSERT ON producto_sedes WHEN NEW.sedeId='y' BEGIN SELECT RAISE(ABORT,'fixture rollback'); END");
     try {
       await assert.rejects(products.createProducto(input), { code: "P2003" });
-      await assert.rejects(products.updateProducto(created.id, { ...input, imagenes: ["/changed.png"] }), { code: "P2003" });
+      await assert.rejects(products.updateProducto(created.id, { ...input, imagenes: [changedImage] }), { code: "P2003" });
       assert.equal(await prisma.producto.count(), 1);
       assert.deepEqual(await snapshot(), before);
     } finally {
       await prisma.$executeRawUnsafe("DROP TRIGGER reject_fixture");
     }
+    assert.deepEqual(contents(), bytes);
+    console.log("IMAGE_ROLLBACK_PRESERVATION_OK");
     await assert.rejects(products.deleteProducto(created.id), /Acceso restringido/);
     sessionId = "editor";
     assert.equal((await products.deleteProducto(created.id)).ok, true);
     assert.equal(await prisma.productoSede.count(), 0);
+  });
+
+  it("mantiene históricos por posición, referencias compartidas e inventario sin escritura", async () => {
+    sessionId = "editor";
+    const { inventory } = await import("../scripts/image-inventory");
+    const { imageKind, displayImage } = await import("../src/admin/lib/image-reference");
+    const { execFileSync } = await import("node:child_process");
+    const missing = changedImage.replace(/\d{13}/,"0000000000000");
+    const remote = "https://images.unsplash.com/photo-100";
+    assert.equal(imageKind(remote,"productos"), "external");
+    for (const url of [hero, branch.imagenes[0], "javascript:1", "https://other.invalid/a", missing, "/test.png", remote]) {
+      const before = await snapshot();
+      assert.equal((await products.createProducto({...product,imagenes:[url]})).ok,false);
+      assert.equal(await snapshot(), before);
+    }
+    assert.equal(displayImage(hero,"productos"),"");
+    assert.equal(displayImage("data:image/png,a","productos"),"");
+    const legacy = await prisma.producto.create({data:{nombre:"Legacy",slug:"legacy",descripcion:"Demo",
+      tipoProducto:"ACABADO",categoriaId:"cat",imagenUrl:remote}});
+    assert.equal((await products.updateProducto(legacy.id,{...product,nombre:"Histórico",imagenes:[remote]})).ok,true);
+    assert.equal((await prisma.producto.findUniqueOrThrow({where:{id:legacy.id}})).imagenUrl,remote);
+    assert.equal((await products.updateProducto(legacy.id,{...product,imagenes:[remote+"2"]})).ok,false);
+    const dup = await prisma.producto.create({data:{nombre:"Dup",slug:"dup",descripcion:"Demo",tipoProducto:"ACABADO",categoriaId:"cat",imagenUrl:product.imagenes[0]}});
+    await prisma.productoImagen.createMany({data:[{productoId:dup.id,url:product.imagenes[0],orden:0},{productoId:dup.id,url:product.imagenes[0],orden:1}]});
+    const dupBefore = await snapshot();
+    assert.equal((await products.updateProducto(dup.id,{...product,nombre:"Dup",imagenes:[product.imagenes[0],product.imagenes[0],product.imagenes[0]]})).ok,false);
+    assert.equal(await snapshot(), dupBefore);
+    const history = await prisma.producto.create({data:{nombre:"History",slug:"history",descripcion:"Demo",
+      tipoProducto:"ACABADO",categoriaId:"cat",imagenUrl:product.imagenes[0]}});
+    await prisma.productoImagen.createMany({data:[
+      {productoId:history.id,url:product.imagenes[0],orden:0},
+      {productoId:history.id,url:changedImage,orden:1},
+    ]});
+    const historyBefore = await snapshot();
+    assert.equal((await products.updateProducto(history.id,{...product,nombre:"Comercial",descripcion:"Sin imágenes",imagenes:[product.imagenes[0],changedImage]})).ok,true);
+    let row = await prisma.producto.findUniqueOrThrow({where:{id:history.id},include:{imagenes:{orderBy:{orden:"asc"}}}});
+    assert.equal(row.imagenUrl,product.imagenes[0]);
+    assert.deepEqual(row.imagenes.map(i=>i.url),[product.imagenes[0],changedImage]);
+    assert.equal((await products.updateProducto(history.id,{...product,imagenes:[changedImage,product.imagenes[0]]})).ok,true);
+    row = await prisma.producto.findUniqueOrThrow({where:{id:history.id},include:{imagenes:{orderBy:{orden:"asc"}}}});
+    assert.deepEqual(row.imagenes.map(i=>i.url),[changedImage,product.imagenes[0]]);
+    assert.equal((await products.updateProducto(history.id,{...product,imagenes:[product.imagenes[0]]})).ok,true);
+    row = await prisma.producto.findUniqueOrThrow({where:{id:history.id},include:{imagenes:{orderBy:{orden:"asc"}}}});
+    assert.deepEqual(row.imagenes.map(i=>i.url),[product.imagenes[0]]);
+    assert.equal((await products.updateProducto(history.id,{...product,imagenes:[product.imagenes[0],changedImage]})).ok,true);
+    row = await prisma.producto.findUniqueOrThrow({where:{id:history.id},include:{imagenes:{orderBy:{orden:"asc"}}}});
+    assert.deepEqual(row.imagenes.map(i=>i.url),[product.imagenes[0],changedImage]);
+    assert.equal((await products.updateProducto(history.id,{...product,imagenes:[product.imagenes[0],hero]})).ok,false);
+    assert.equal((await products.updateProducto(history.id,{...product,imagenes:[product.imagenes[0],branch.imagenes[0]]})).ok,false);
+    assert.equal((await products.updateProducto(history.id,{...product,imagenes:[product.imagenes[0],changedImage+"x"]})).ok,false);
+    assert.equal((await products.updateProducto(history.id,{...product,imagenes:[product.imagenes[0],changedImage,changedImage]})).ok,false);
+    const afterHistory = await snapshot();
+    assert.notEqual(afterHistory,historyBefore);
+    for (const p of await prisma.producto.findMany({where:{id:history.id},include:{imagenes:true}})) {
+      assert.ok(p.imagenes.every(i=>i.url.startsWith("/uploads/productos/")));
+    }
+    console.log("IMAGE_HISTORICAL_TEN_CASES_OK");
+    console.log("IMAGE_REFERENCE_POLICY_OK");
+    for (const nombre of ["Shared A","Shared B"]) assert.ok((await products.createProducto({...product,nombre})).ok);
+    await prisma.productoImagen.create({data:{productoId:legacy.id,url:missing,orden:0}});
+    const before = await snapshot();
+    const database = process.env.DATABASE_URL!.slice(5);
+    const bytes = readFileSync(database);
+    const counts = await inventory();
+    assert.ok(counts.shared >= 1 && counts.valid >= 1 && counts.missing >= 1 && counts.unreferenced >= 1 && counts.external >= 1);
+    const cli = execFileSync(process.execPath,["--import","tsx","scripts/image-inventory.ts"],{encoding:"utf8"});
+    assert.deepEqual(JSON.parse(cli),counts);
+    assert.deepEqual(readFileSync(database),bytes);
+    assert.equal(await snapshot(),before);
+    console.log("IMAGE_READONLY_INVENTORY_OK");
+    const shared=await prisma.producto.findMany();
+    for(const p of shared) {
+      assert.ok((await products.deleteProducto(p.id)).ok);
+      assert.ok(readFileSync(process.env.IMAGES_ROOT + product.imagenes[0].slice(8)).length);
+    }
+    console.log("IMAGE_SHARED_REFERENCE_OK");
   });
 
   async function snapshot() {
@@ -282,15 +371,19 @@ describe("Server Actions y SQLite sintética", () => {
     const { POST } = await import("../src/app/api/uploads/route");
     sessionId = "editor";
     const before = await snapshot();
-    const request = new Request("http://localhost/api/uploads?target=productos", { method: "POST" });
     let reads = 0;
-    request.formData = async () => { reads++; return new FormData(); };
-    for (let i = 0; i < 20; i++) assert.equal((await POST(request)).status, 400);
-    assert.equal((await POST(request)).status, 429);
+    const request = () => {
+      const req = new Request("http://localhost/api/uploads?target=productos", { method: "POST", body: new FormData() });
+      const get = req.body!.getReader.bind(req.body);
+      Object.defineProperty(req.body, "getReader", {value: () => { reads++; return get(); }});
+      return req;
+    };
+    for (let i = 0; i < 20; i++) assert.equal((await POST(request())).status, 400);
+    assert.equal((await POST(request())).status, 429);
     assert.equal(reads, 20);
     sessionId = undefined;
-    for (let i = 0; i < 39; i++) assert.equal((await POST(request)).status, 401);
-    assert.equal((await POST(request)).status, 429);
+    for (let i = 0; i < 39; i++) assert.equal((await POST(request())).status, 401);
+    assert.equal((await POST(request())).status, 429);
     assert.equal(reads, 20);
     assert.equal(await snapshot(), before);
     sessionId = "editor";
@@ -305,7 +398,7 @@ describe("Server Actions y SQLite sintética", () => {
     assert.equal((await social.createRedSocial(red)).ok, true);
     const network = await prisma.redSocial.findFirstOrThrow();
     assert.equal((await social.updateRedSocial(network.id, { ...red, orden: 2 })).ok, true);
-    assert.equal((await content.updateSiteContent(key, "/hero.png")).ok, true);
+    assert.equal((await content.updateSiteContent(key, hero)).ok, true);
     assert.equal((await products.createProducto(product)).ok, true);
     const { id } = await prisma.producto.findFirstOrThrow();
     assert.equal((await products.updateProducto(id, { ...product, destacado: true })).ok, true);
