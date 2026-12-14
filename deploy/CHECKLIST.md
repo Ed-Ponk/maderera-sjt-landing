@@ -54,3 +54,9 @@ El proveedor debe confirmar cada punto por escrito o mediante evidencia del plan
 
 - [ ] Repetir en entorno sintético la [matriz de acceso](../docs/production/AUTHORIZATION.md) con ambos roles, cotizador en ambos estados y Chromium obligatorio. Exigir persistencia de las operaciones permitidas y ausencia de cambios en datos y archivos tras denegaciones.
 - [ ] Verificar con la misma sesión la pérdida de acceso tras baja o eliminación. Revisar por separado las limitaciones de revocación y concurrencia antes del lanzamiento. Producción NO-GO.
+
+## Sesiones y administración segura
+
+- [ ] Validar [0003_session_version](../docs/production/MIGRATIONS.md) sobre copia autorizada con respaldo probado, detener escritores antiguos y exigir nuevo login.
+- [ ] En Fase 6 diseñar, autorizar y ensayar la [recuperación del único ADMIN](../docs/production/AUTHENTICATION.md) sin depender de una sesión. En Fase 7 verificar el ensayo y exigir su aprobación antes del lanzamiento. Revisar credenciales históricas incompatibles sin solicitar contraseñas en texto plano.
+- [ ] Repetir revocación en dos contextos, protección concurrente del último administrador y comprobación de permisos tras restauración. No habilitar producción con estos controles pendientes.

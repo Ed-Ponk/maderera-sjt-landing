@@ -121,3 +121,7 @@ F4-REV-002 queda cubierto en las superficies inventariadas. F4-REV-008 es parcia
 | 30 | Documentación y restricciones | Enlaces locales, manifiestos y referencias comprobados | PASS |
 
 Las comprobaciones dinámicas se limitan a Linux x64 bajo WSL2 y Chromium. F4-REV-001 sigue resuelto en su alcance y F4-REV-002 en estas superficies. F4-REV-003 y F4-REV-004 siguen abiertos, incluida la invalidación tras cambios de credenciales y la concurrencia sobre el último administrador. F4-REV-008 sigue parcial. F4-REV-015 permanece mitigado con seguimiento abierto de tres avisos de desarrollo. Producción NO-GO.
+
+## Vigencia a partir de Fase 4.3
+
+Este documento registra la validación de 4.2. [Autenticación](AUTHENTICATION.md) añade a todas las entradas protegidas la coincidencia de sessionVersion. La comprobación del último ADMIN pasa del auxiliar histórico ensureNotLastActiveAdmin al escritor transaccional de usuarios. Una sesión anterior a una baja no recupera permisos al reactivar. La matriz ADMIN y VENDEDOR no cambia.

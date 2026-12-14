@@ -55,3 +55,15 @@ Una relación ausente se presenta como «Disponibilidad por confirmar». No pers
 ## Trazabilidad de ADR-004
 
 La [matriz de autorización](AUTHORIZATION.md) detalla la aplicación de la decisión en 4.2 sin modificarla. Sustituir una asociación de imagen no concede permiso para borrar archivos.
+
+## ADR-013 — Versionado persistente de sesiones
+
+Aprobado en Fase 4.3. Mantener Credentials, JWT y la renovación de 86 400 segundos. Añadir únicamente Usuario.sessionVersion con valor inicial 1. Exigir coincidencia persistente y nuevo login tras cambios efectivos de contraseña, correo, rol o estado. No actualizar desde el cliente ni rehabilitar tokens antiguos. El logout sigue siendo local al navegador.
+
+## ADR-014 — Contraseñas y transición histórica
+
+Aprobado en Fase 4.3. bcryptjs con coste 12, mínimo de 15 puntos de código para nuevas claves y máximo de 72 bytes UTF-8 también al autenticar. Sin recorte, normalización ni truncamiento. Se conservan claves históricas cortas y se exige restablecimiento para entradas incompatibles. En edición omitir la clave si no se solicita cambio. El envío vacío se rechaza.
+
+## ADR-015 — Integridad concurrente de usuarios
+
+Aprobado en Fase 4.3. Serializar las cuatro mutaciones de usuarios en SQLite. Revalidar dentro de la transacción al actor, su versión y la existencia de otro administrador activo cuando proceda. Incrementar una sola vez por mutación sensible. Abortar ante conflicto y reservar los efectos externos para después del compromiso. Ver [garantías y límites](AUTHENTICATION.md).

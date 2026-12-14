@@ -164,3 +164,7 @@ Usar un checkout aislado sin configuración ni datos reales. Entorno comprobado 
 2. Allí ejecutar `yarn install --frozen-lockfile --non-interactive --registry https://registry.npmjs.org`. Respetar las URL congeladas de registry.npmjs.org y registry.yarnpkg.com. Confirmar que las huellas de los manifiestos permanecen iguales.
 3. Desde el checkout aislado ejecutar `yarn install --frozen-lockfile --offline --non-interactive` reutilizando esa caché. Comparar los manifiestos instalados, incluidos módulos anidados. El modo offline de Yarn no certifica independencia de la caché de motores Prisma ni desconexión de scripts de terceros. Generar el cliente con DATABASE_URL temporal.
 4. Aplicar la [revisión del inventario](SECURITY_DEPENDENCIES.md) al grafo completo, a la instalación y a los grupos de producción y desarrollo exclusivo por separado. Comparar por GHSA único. Ejecutar los nueve comandos del bloque anterior configurando SJT_CHROMIUM. Mantener el cotizador desactivado fuera del smoke sintético y BACKUP_RETENTION=disabled.
+
+## Sesiones y recuperación administrativa
+
+Fase 4.3 no introduce variables nuevas. Las credenciales iniciales deben cumplir [ADR-014](DECISIONS.md). Antes del lanzamiento verificar el procedimiento de [recuperación del único ADMIN](AUTHENTICATION.md), además de la restauración de datos. Un respaldo antiguo puede recuperar versiones de sesión anteriores. Mantener el servicio aislado hasta resolver esa condición y comprobar la invalidación.

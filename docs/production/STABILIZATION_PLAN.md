@@ -278,3 +278,9 @@ Fase 4.1.1 cerrada técnicamente en el alcance autorizado de Linux x64 bajo WSL2
 ## Fase 4.2 — Control de acceso administrativo
 
 [Inventario, pruebas y límites](AUTHORIZATION.md). F4-REV-002 cubierto en el panel, acciones y cargas revisadas. F4-REV-008 parcial. Mantener abiertas las decisiones de sesiones, concurrencia, abuso y almacenamiento. La revisión de permisos no autoriza producción ni las intervenciones posteriores.
+
+## Fase 4.3 — Autenticación y usuarios
+
+[Política, pruebas y recuperación](AUTHENTICATION.md). ADR-013, ADR-014 y ADR-015 aprobados. F4-REV-003, F4-REV-004 y F4-REV-007 tratados en sesiones y usuarios. F4-REV-008 parcial, acotado a usuarios. Conservar F4-REV-001 y F4-REV-002 resueltos en sus alcances y F4-REV-015 mitigado con [seguimiento abierto](SECURITY_DEPENDENCIES.md) de tres avisos de desarrollo. Siguen pendientes abuso, imágenes, CSP, proxy, infraestructura y ensayo operativo de recuperación. Producción NO-GO.
+
+Cierre de 4.3. F4-REV-003 resuelto para revocación global y autorización efectiva, F4-REV-004 para las cuatro mutaciones verificadas y F4-REV-007 en el alcance probado. Mantener el seguimiento de la identidad aparente en Auth.js. En Fase 6 diseñar, autorizar y ensayar el procedimiento operativo de recuperación del único ADMIN. Fase 7 debe verificar la evidencia como condición obligatoria previa al lanzamiento.
