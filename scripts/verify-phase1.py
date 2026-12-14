@@ -130,6 +130,7 @@ def run_admin_e2e(app, port, env):
     if not chromium:
         print("Chromium OMITIDO (SJT_CHROMIUM ausente)")
         return
+    seller_password = secrets.token_hex(20)
     admin_email = "admin@example.invalid"
     admin_password = "AdminPass_" + secrets.token_hex(8)
     (app / "tests/create-admin.mjs").write_text(
@@ -137,14 +138,16 @@ def run_admin_e2e(app, port, env):
         "import bcrypt from 'bcryptjs';\n"
         "const hash = await bcrypt.hash(process.env.ADMIN_PASSWORD, 12);\n"
         "await prisma.usuario.create({data:{email:process.env.ADMIN_EMAIL,nombre:'Admin Sintetico',passwordHash:hash,rol:'ADMIN',activo:true}});\n"
+        "const sellerHash = await bcrypt.hash(process.env.SELLER_PASSWORD, 12);\n"
+        "await prisma.usuario.create({data:{email:'ventas@example.invalid',nombre:'Ventas Sintetico',passwordHash:sellerHash,rol:'VENDEDOR',activo:true}});\n"
         "await prisma.$disconnect();\n"
     )
     run(["node", "--import", "tsx", "tests/create-admin.mjs"], app,
-        {**env, "ADMIN_EMAIL": admin_email, "ADMIN_PASSWORD": admin_password})
+        {**env, "ADMIN_EMAIL": admin_email, "ADMIN_PASSWORD": admin_password, "SELLER_PASSWORD": seller_password})
     # NextURL normalizes loopback addresses to localhost. Keep cookies on one host.
     origin = f"http://localhost:{port}"
     admin_env = dict(env)
-    admin_env.update(SJT_CHROMIUM=chromium, AUTH_URL=origin, ADMIN_EMAIL=admin_email, ADMIN_PASSWORD=admin_password)
+    admin_env.update(SJT_CHROMIUM=chromium, AUTH_URL=origin, ADMIN_EMAIL=admin_email, ADMIN_PASSWORD=admin_password, SELLER_PASSWORD=seller_password)
     run(["node", "tests/admin-e2e.mjs"], app, admin_env)
     con = sqlite3.connect(str(Path(env["SJT_DATA_ROOT"]) / "prod.db"))
     contacts = con.execute("select id,nombre,whatsapp,activo from contactos order by nombre").fetchall()

@@ -3,6 +3,26 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { DatabaseSync } from "node:sqlite";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync, realpathSync, lstatSync } from "node:fs";
+
+const root = process.env.TMPDIR;
+assert.match(root ?? "", /^\/tmp\/sjt-test-[a-zA-Z0-9_-]+$/);
+assert.equal(process.cwd(), root + "/app");
+assert.equal(readFileSync(root + "/.synthetic", "utf8"), "SJT-test-v1");
+const data = root + "/runtime";
+const dbPath = data + "/prod.db";
+const images = data + "/images";
+assert.equal(process.env.SJT_DATA_ROOT, data);
+assert.equal(process.env.DATABASE_URL, "file:" + dbPath);
+assert.equal(process.env.IMAGES_ROOT, images);
+assert.equal(realpathSync(dbPath), dbPath);
+assert.equal(realpathSync(images), images);
+assert.equal(lstatSync(dbPath).nlink, 1);
+const seller = "ventas@example.invalid";
+const sellerPassword = process.env.SELLER_PASSWORD;
+assert.ok(sellerPassword);
 const origin = process.env.AUTH_URL;
 const chromium = process.env.SJT_CHROMIUM;
 const adminEmail = process.env.ADMIN_EMAIL;
@@ -51,7 +71,7 @@ function send(method, params = {}, sessionId) {
 
 try {
   const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+  let { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   const call = (method, params) => send(method, params, sessionId);
   const evaluate = async expression => {
     const { result, exceptionDetails } = await call("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
@@ -104,11 +124,19 @@ try {
     await goto(path);
     assert.equal(await evaluate("location.href"), origin + path);
   }
-  await goto("/admin/login");
-  await setNative('input[type="email"]', adminEmail);
-  await setNative('input[autocomplete="current-password"]', adminPassword);
-  await clickSel('button[type="submit"]');
-  await waitFor('location.pathname.startsWith("/admin") && !location.pathname.includes("/login")', "logged in");
+  async function login(email, password) {
+    await goto("/admin/login");
+    await setNative('input[type="email"]', email);
+    await setNative('input[autocomplete="current-password"]', password);
+    await clickSel('button[type="submit"]');
+    await waitFor('location.pathname.startsWith("/admin") && !location.pathname.includes("/login")', "logged in");
+    await waitFor('location.pathname === "/admin/productos" && !!document.querySelector("table")', "panel");
+  }
+  await login(adminEmail, adminPassword);
+  for (const section of ["usuarios", "redes", "contenido"]) {
+    await goto("/admin/" + section);
+    assert.equal(await evaluate("location.pathname"), "/admin/" + section);
+  }
   console.log("LOGIN_OK");
 
   // Exercise Sharp through the authenticated endpoint and read anonymously.
@@ -252,15 +280,117 @@ try {
     if (r.status !== 200 || r.redirected) throw Error("invalid session response");
     return r.json();
   })`);
-  assert.equal((await session()).user.email, adminEmail);
-  await evaluate(`(()=>{const btn=Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Salir')); if(!btn) throw new Error('no salir'); btn.click();})()`);
-  await waitFor('location.origin === ' + JSON.stringify(origin) + ' && location.pathname === "/admin/login" && !!document.querySelector("input[type=email]")', "logout redirect");
-  assert.equal(await session(), null);
-  const nav = await call("Page.navigate", { url: origin + "/admin/productos" });
-  assert.equal(nav.errorText, undefined);
-  await waitFor('location.origin === ' + JSON.stringify(origin) + ' && location.pathname === "/admin/login" && new URL(location.href).searchParams.get("callbackUrl") === "/admin/productos" && !!document.querySelector("input[type=email]")', "protected redirect");
-  assert.equal(await session(), null);
-  console.log("LOGOUT_PROTECTED_OK");
+  async function logout(email) {
+    assert.equal((await session()).user.email, email);
+    await evaluate(`(()=>{const btn=Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Salir')); if(!btn) throw new Error('no salir'); btn.click();})()`);
+    await waitFor('location.origin === ' + JSON.stringify(origin) + ' && location.pathname === "/admin/login" && !!document.querySelector("input[type=email]")', "logout redirect");
+    assert.equal(await session(), null);
+    const nav = await call("Page.navigate", { url: origin + "/admin/productos" });
+    assert.equal(nav.errorText, undefined);
+    await waitFor('location.origin === ' + JSON.stringify(origin) + ' && location.pathname === "/admin/login" && new URL(location.href).searchParams.get("callbackUrl") === "/admin/productos" && !!document.querySelector("input[type=email]")', "protected redirect");
+    assert.equal(await session(), null);
+    console.log("LOGOUT_PROTECTED_OK");
+  }
+  await logout(adminEmail);
+
+  const db = new DatabaseSync(dbPath);
+  function snapshot() {
+    const digest = createHash("sha256");
+    for (const name of ["usuarios", "sedes", "contactos", "productos", "categorias", "producto_sedes",
+      "producto_imagenes", "sede_imagenes", "redes_sociales", "site_content"]) {
+      digest.update(JSON.stringify(db.prepare("SELECT * FROM " + name + " ORDER BY rowid").all()));
+    }
+    for (const file of readdirSync(images, { recursive: true }).sort()) {
+      const path = images + "/" + file;
+      assert.equal(realpathSync(path), path);
+      digest.update(file);
+      if (lstatSync(path).isFile()) digest.update(readFileSync(path));
+    }
+    return digest.digest("hex");
+  }
+
+  async function deniedUpload(target, status) {
+    const before = snapshot();
+    const actual = await evaluate(`(async () => {
+      const canvas = document.createElement("canvas");
+      const form = new FormData();
+      form.append("file", await new Promise(resolve => canvas.toBlob(resolve)), "test.png");
+      form.append("rol", "ADMIN");
+      return (await fetch("/api/uploads?target=" + ${JSON.stringify(target)}, { method: "POST", body: form })).status;
+    })()`);
+    assert.equal(actual, status);
+    assert.equal(snapshot(), before);
+  }
+
+  try {
+    await deniedUpload("productos", 401);
+    const { browserContextId } = await send("Target.createBrowserContext");
+    const tab = await send("Target.createTarget", { url: "about:blank", browserContextId });
+    ({ sessionId } = await send("Target.attachToTarget", { targetId: tab.targetId, flatten: true }));
+    await call("Runtime.enable");
+    await call("Page.enable");
+    await call("Network.enable");
+    await login(seller, sellerPassword);
+    assert.equal((await session()).user.email, seller);
+    assert.equal(await evaluate(`!!document.querySelector('button[aria-label^="Eliminar"],a[href^="/admin/usuarios"],a[href^="/admin/contactos"],a[href^="/admin/sedes"],a[href^="/admin/redes"],a[href^="/admin/contenido"]')`), false);
+    await goto("/admin/productos/nuevo");
+    await setNative("form input[required]", "Producto vendedor");
+    await setNative("form textarea", "Producto de prueba");
+    await setSelect("form select", "Prueba");
+    await evaluate(`(async () => {
+      const file = document.querySelector('form input[type=file]');
+      const dt = new DataTransfer();
+      const png = await new Promise(resolve => document.createElement("canvas").toBlob(resolve));
+      dt.items.add(new File([png], "ventas.png", { type: "image/png" }));
+      file.files = dt.files;
+      file.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    await waitFor(`!!document.querySelector('button[aria-label="Quitar imagen"]')`, "imagen de ventas");
+    await clickSel('button[type="submit"]');
+    await waitFor('location.pathname==="/admin/productos"', "seller create");
+    const product = db.prepare("SELECT id, imagenUrl FROM productos WHERE nombre = ?").get("Producto vendedor");
+    assert.match(product.imagenUrl, /^\/uploads\/productos\/[^/]+\.webp$/);
+    assert.ok(lstatSync(images + product.imagenUrl.slice(8)).isFile());
+    assert.equal(db.prepare("SELECT url FROM producto_imagenes WHERE productoId=?").get(product.id).url, product.imagenUrl);
+    await goto("/admin/productos/" + product.id);
+    await setNative("form textarea", "Editado por ventas");
+    await evaluate(`(()=>{
+      const blocks=[...document.querySelectorAll('fieldset')].find(fs=>fs.textContent.includes('Disponibilidad por sede'));
+      if(!blocks) throw new Error('no availability fieldset');
+      const row=[...blocks.querySelectorAll('div')].find(d=>d.textContent.includes('Sede sintética'));
+      if(!row) throw new Error('no sede row');
+      const btn=[...row.querySelectorAll('button')].find(b=>b.textContent.trim()==='No disponible');
+      if(!btn) throw new Error('no no-disponible btn');
+      btn.click();
+    })()`);
+    await clickSel('button[type="submit"]');
+    await waitFor('location.pathname==="/admin/productos"', "products after save");
+    assert.equal(db.prepare("SELECT descripcion FROM productos WHERE id=?").get(product.id).descripcion, "Editado por ventas");
+    assert.equal(db.prepare("SELECT estado FROM producto_sedes WHERE productoId=? AND sedeId='sjt-test'").get(product.id).estado, "NO_DISPONIBLE");
+    console.log("SELLER_PRODUCT_IMAGE_AVAILABILITY_OK");
+    await deniedUpload("sedes", 403);
+    await deniedUpload("contenido", 403);
+    const before = snapshot();
+    for (const path of ["usuarios", "sedes", "contactos", "redes", "contenido", "usuarios/nuevo"]) {
+      await goto("/admin/productos/nuevo");
+      await call("Page.navigate", { url: origin + "/admin/" + path });
+      await waitFor('location.pathname === "/admin/productos" && !!document.querySelector("table")', "restricted " + path);
+    }
+    assert.equal(snapshot(), before);
+    console.log("SELLER_DENIED_NO_EFFECTS_OK");
+    await logout(seller);
+    await login(seller, sellerPassword);
+    for (const sql of ["UPDATE usuarios SET activo=0 WHERE email=?", "DELETE FROM usuarios WHERE email=?"]) {
+      assert.equal(db.prepare(sql).run(seller).changes, 1);
+      assert.equal((await session()).user.email, seller);
+      await deniedUpload("productos", 401);
+      await call("Page.navigate", { url: origin + "/admin/productos" });
+      await waitFor('location.pathname === "/admin/login" && location.search === "?expired=1"', "invalid identity");
+    }
+    console.log("INACTIVE_DELETED_DENIED_OK");
+  } finally {
+    db.close();
+  }
   assert.deepEqual(exceptions, []);
 } finally {
   if (browser.exitCode === null && !browser.signalCode) {

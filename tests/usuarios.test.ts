@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { randomBytes } from "node:crypto";
+import { readdirSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createUsuarioSchema, updateUsuarioSchema } from "../src/admin/usuarios/schema";
 import { hashPassword, verifyPassword } from "../src/admin/auth/password";
@@ -43,6 +44,7 @@ describe("Contratos Zod", () => {
 });
 
 describe("Server Actions y SQLite sintética", () => {
+  let invalidations = 0;
   let sessionId: string | undefined;
   let prisma: typeof import("../src/shared/lib/prisma").prisma;
   let contacts: typeof import("../src/admin/contactos/actions");
@@ -69,9 +71,9 @@ describe("Server Actions y SQLite sintética", () => {
     // Las fronteras de Next se sustituyen antes de importar las acciones.
     // requireRole, la lectura de usuario activo, Prisma y bcrypt son reales.
     substitute("../src/admin/auth/auth", {
-      auth: async () => sessionId ? { user: { id: sessionId } } : null,
+      auth: async () => sessionId ? { user: { id: sessionId, rol: "ADMIN" } } : null,
     });
-    substitute("next/cache", { revalidatePath: () => {} });
+    substitute("next/cache", { revalidatePath: () => { invalidations++; } });
     ({ prisma } = await import("../src/shared/lib/prisma"));
     contacts = await import("../src/admin/contactos/actions");
     branches = await import("../src/admin/sedes/actions");
@@ -263,5 +265,142 @@ describe("Server Actions y SQLite sintética", () => {
     sessionId = "editor";
     assert.equal((await products.deleteProducto(created.id)).ok, true);
     assert.equal(await prisma.productoSede.count(), 0);
+  });
+
+  async function snapshot() {
+    const rows = await Promise.all([
+      prisma.usuario.findMany(), prisma.contacto.findMany(), prisma.sede.findMany(),
+      prisma.producto.findMany(), prisma.productoImagen.findMany(), prisma.sedeImagen.findMany(),
+      prisma.productoSede.findMany(), prisma.redSocial.findMany(), prisma.siteContent.findMany(),
+      prisma.categoria.findMany(),
+    ]);
+    const files = readdirSync(process.env.IMAGES_ROOT!, { recursive: true }).sort();
+    return createHash("sha256").update(JSON.stringify({ rows, files, invalidations })).digest("hex");
+  }
+
+  it("rechaza acciones directas sin cambiar tablas, imágenes ni caché y conserva los permisos legítimos", async () => {
+    const social = await import("../src/admin/redes/actions");
+    const content = await import("../src/admin/content/actions");
+    const red = { nombre: "Red", icono: "facebook", url: "https://example.invalid", orden: 1, activo: true };
+    const key = "inicio_hero_imagen";
+    sessionId = "editor";
+    assert.equal((await social.createRedSocial(red)).ok, true);
+    const network = await prisma.redSocial.findFirstOrThrow();
+    assert.equal((await social.updateRedSocial(network.id, { ...red, orden: 2 })).ok, true);
+    assert.equal((await content.updateSiteContent(key, "/hero.png")).ok, true);
+    assert.equal((await products.createProducto(product)).ok, true);
+    const { id } = await prisma.producto.findFirstOrThrow();
+    assert.equal((await products.updateProducto(id, { ...product, destacado: true })).ok, true);
+    const channel = await prisma.contacto.findFirstOrThrow();
+    const forged = { ...product, rol: "ADMIN", activo: false, estadosPorSede: { x: "DISPONIBLE" } } as const;
+    sessionId = "ventas";
+    assert.equal((await products.updateProducto(id, forged)).ok, true);
+    assert.equal((await prisma.usuario.findUniqueOrThrow({ where: { id: sessionId } })).rol, "VENDEDOR");
+    const restricted = [
+      () => actions.createUsuario({ ...data, rol: "ADMIN" }),
+      () => actions.updateUsuario("ventas", { ...data, rol: "ADMIN" }),
+      () => actions.setActivo("editor", false), () => actions.deleteUsuario("ventas"),
+      () => contacts.createContacto(contact), () => contacts.updateContacto(channel.id, contact),
+      () => contacts.deleteContacto(channel.id), () => branches.createSede(branch),
+      () => branches.updateSede("x", branch), () => branches.deleteSede("x"),
+      () => social.createRedSocial(red), () => social.updateRedSocial(network.id, red),
+      () => social.deleteRedSocial(network.id), () => content.updateSiteContent(key, "/other.png"),
+      () => products.deleteProducto(id),
+    ];
+    for (sessionId of ["ventas", "baja", undefined, "missing", " ", {} as string]) {
+      const runs = sessionId === "ventas" ? restricted : [
+        ...restricted, () => products.createProducto(product), () => products.updateProducto(id, product),
+      ];
+      const before = await snapshot();
+      for (const run of runs) {
+        await assert.rejects(run(), /NEXT_REDIRECT|Acceso restringido|No autenticado/);
+        assert.equal(await snapshot(), before);
+      }
+    }
+    sessionId = "ventas";
+    const before = await snapshot();
+    for (const url of ["/uploads/sedes/a.webp", "/uploads/contenido/b.webp", "/uploads/productos/missing.webp"]) {
+      assert.equal((await products.updateProducto(id, { ...product, imagenes: [url] })).ok, false);
+    }
+    sessionId = "editor";
+    for (const bad of ["missing", undefined as unknown as string, {} as string]) {
+      assert.equal((await products.updateProducto(bad, product)).ok, false);
+      assert.equal((await actions.deleteUsuario(bad)).ok, false);
+      assert.equal((await branches.deleteSede(bad)).ok, false);
+      assert.equal((await social.deleteRedSocial(bad)).ok, false);
+      assert.equal((await contacts.updateContacto(bad, contact)).ok, false);
+    }
+    assert.equal((await actions.setActivo("ventas", {} as boolean)).ok, false);
+    assert.equal(await snapshot(), before);
+    assert.equal((await social.deleteRedSocial(network.id)).ok, true);
+    assert.equal((await products.deleteProducto(id)).ok, true);
+  });
+
+  it("relee el rol, rechaza una baja y una eliminación sin cambiar la sesión", async () => {
+    const { requirePanelAccess } = await import("../src/admin/auth/current-user");
+    sessionId = "temporal";
+    const where = { id: sessionId };
+    await prisma.usuario.create({ data: { ...where, nombre: "Temporal", email: "tmp@example.invalid",
+      rol: "ADMIN", passwordHash: await hashPassword(password) } });
+    assert.equal((await requirePanelAccess()).rol, "ADMIN");
+    await prisma.usuario.update({ where, data: { rol: "VENDEDOR" } });
+    await assert.rejects(requirePanelAccess(), /NEXT_REDIRECT/);
+    assert.equal((await requirePanelAccess("productos")).rol, "VENDEDOR");
+    await prisma.usuario.update({ where, data: { activo: false } });
+    for (const deleted of [false, true]) {
+      if (deleted) await prisma.usuario.delete({ where });
+      const before = await snapshot();
+      await assert.rejects(products.createProducto(product), /NEXT_REDIRECT/);
+      assert.equal(await snapshot(), before);
+    }
+  });
+
+  it("deniega ante rol ausente, desconocido o error de consulta", async () => {
+    sessionId = "editor";
+    const before = await snapshot();
+    for (const rol of ["", "OTRO"]) {
+      await prisma.$executeRaw`UPDATE usuarios SET rol = ${rol} WHERE id = 'editor'`;
+      try {
+        await assert.rejects(products.createProducto(product), /NEXT_REDIRECT/);
+        await assert.rejects(products.deleteProducto("missing"), /No autenticado/);
+      } finally {
+        await prisma.$executeRaw`UPDATE usuarios SET rol = 'ADMIN' WHERE id = 'editor'`;
+      }
+    }
+    await prisma.$executeRaw`ALTER TABLE usuarios RENAME TO usuarios_temporales`;
+    try {
+      await assert.rejects(products.createProducto(product), /NEXT_REDIRECT/);
+      await assert.rejects(products.deleteProducto("missing"), /No autenticado/);
+    } finally {
+      await prisma.$executeRaw`ALTER TABLE usuarios_temporales RENAME TO usuarios`;
+    }
+    assert.equal(await snapshot(), before);
+  });
+
+  it("protege las 16 páginas privadas y los 10 modales incluso sin layout ni middleware", async () => {
+    const before = await snapshot();
+    const props = { params: Promise.resolve({ id: "editor" }), searchParams: Promise.resolve({}) };
+    let count = 0;
+    for (const section of ["usuarios", "sedes", "redes", "contactos", "contenido", "productos"]) {
+      const paths = [section];
+      if (section !== "contenido") {
+        for (const route of ["nuevo", "[id]"]) {
+          paths.push(section + "/" + route, "@modal/(.)" + section + "/" + route);
+        }
+      }
+      for (const path of paths) {
+        const page = load("../src/app/admin/(panel)/" + path + "/page.tsx").default;
+        for (sessionId of [undefined, "baja", "missing", "ventas"]) {
+          if (sessionId === "ventas" && section === "productos") continue;
+          const target = sessionId === "ventas" ? "/admin/productos" :
+            sessionId ? "/admin/login?expired=1" : "/admin/login";
+          await assert.rejects(page(props), (error: { digest?: string }) =>
+            error.digest?.startsWith("NEXT_REDIRECT;") === true && error.digest.includes(";" + target + ";"));
+        }
+        count++;
+      }
+    }
+    assert.equal(count, 26);
+    assert.equal(await snapshot(), before);
   });
 });
