@@ -72,7 +72,7 @@ Procedimiento propuesto para Fase 1 en un checkout nuevo sin .next ni cachés de
 
 Comprobado en Linux x64 (Debian, motores Prisma OpenSSL 3), Node 24.2.0, Yarn Classic 1.22.22, Next 15.5.23, React 19.2.8, TypeScript 5.9.3, ESLint 9.39.5, Prisma 6.19.3, Zod 4.4.3, Sharp 0.35.3 y tsx 4.23.12. El [calendario oficial de Node.js](https://github.com/nodejs/Release/blob/main/schedule.json) sitúa la línea 24 en mantenimiento hasta el 30 de abril de 2028. Evaluar un parche mantenido de esa línea en el hosting. No se certifica la seguridad del parche local ni se ha cambiado el runtime. Se aplaza fijar engines o .nvmrc hasta comprobar el proveedor.
 
-Sharp exige Node >=20.9.0 y ESLint admite ^18.18, ^20.9 o >=21.1. Esos límites declarados no certifican el mínimo del conjunto. Para reproducir las pruebas usar el runtime comprobado, incluido el soporte de node:test y --test-isolation=none. Yarn mantiene una resolución previa de Sharp 0.35.3 fuera del rango ^0.34.3 solicitado por Next. Comprobar también los binarios nativos de Sharp, libvips, esbuild y Prisma si cambia la plataforma. La distribución de tsx para respaldos sigue pendiente de Fase 6.
+Sharp exige Node >=20.9.0 y ESLint admite ^18.18, ^20.9 o >=21.1. Esos límites declarados no certifican el mínimo del conjunto. Para reproducir las pruebas usar el runtime comprobado, incluido el soporte de node:test y --test-isolation=none. En Fase 1 Yarn mantenía una resolución previa de Sharp 0.35.3 fuera del rango ^0.34.3 solicitado por Next. Comprobar también los binarios nativos de Sharp, libvips, esbuild y Prisma si cambia la plataforma. La distribución de tsx para respaldos sigue pendiente de Fase 6.
 
 ### Procedimiento de verificación
 
@@ -135,3 +135,23 @@ python3 scripts/verify-phase1.py --smoke --quotations true
 El [primer comando de prueba](../../scripts/test-admin-e2e.py) exige Chromium y ejecuta el smoke con false. Ambos recorridos ejecutan las pruebas públicas y administrativas cuando se proporciona el binario. La omisión del navegador en el smoke genérico no acredita los criterios 21 y 34. Exigir salida cero y ADMIN_E2E_PASS en ambos estados. El valor true se limita al proceso sintético.
 
 Se crean credenciales efímeras, un árbol privado temporal y perfiles separados para navegación pública y panel. El panel usa localhost resuelto a loopback durante todo el recorrido. No se reutilizan perfiles ni archivos previos de /tmp. El build puede requerir red según lo descrito arriba.
+
+## Fase 4.1 · Entorno verificado
+
+Mantener Node 24.2.0 y Yarn Classic 1.22.22 para reproducir el ensayo local en Linux x64. Next y eslint-config-next 15.5.29, Sharp 0.35.5 con libvips 8.18.7, Zod 4.6.6 y source-map-js transitivo 1.2.2 sustituyen las versiones históricas anteriores. Ver [inventario y comprobación del lockfile](SECURITY_DEPENDENCIES.md).
+
+Para comprobar el acceso a registros usar un directorio privado nuevo con solo package.json y yarn.lock, HOME temporal y YARN_CACHE_FOLDER vacío. Desactivar telemetría y generación automática de Prisma. Ejecutar la instalación congelada con red según el inventario. Mantener esa caché para los recorridos offline y configurar SJT_CHROMIUM con el ejecutable de Chromium compatible. En el worktree aislado sin archivos de entorno reales, generar el cliente con DATABASE_URL temporal según el procedimiento anterior. Ejecutar desde la raíz los siguientes comandos.
+
+```sh
+git diff --check
+node_modules/.bin/tsc --noEmit --incremental false
+yarn lint
+yarn test
+python3 scripts/test-migrations.py
+python3 scripts/test-environment.py
+python3 scripts/test-admin-e2e.py
+python3 scripts/verify-phase1.py --smoke --quotations false
+python3 scripts/verify-phase1.py --smoke --quotations true
+```
+
+Exigir 29 pruebas aprobadas, SHARP_UPLOAD_PUBLIC_OK, LOGOUT_PROTECTED_OK y ADMIN_E2E_PASS en cada recorrido. Chromium OMITIDO invalida la verificación. El estado true se limita al ensayo sintético. Conservar QUOTATIONS_ENABLED=false y BACKUP_RETENTION=disabled fuera de las pruebas aisladas.

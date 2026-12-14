@@ -220,3 +220,34 @@ A = [panel](../../tests/admin-e2e.mjs), B = [navegación pública](../../tests/c
 - F3-QA002 limita la cobertura de navegador a Chromium.
 
 Siguen abiertos COT-001 a COT-011, la reconciliación individual de FUNC-001 a FUNC-013 y los controles de infraestructura y recuperación de Fase 6.
+
+## Fase 4.1 · Seguridad de dependencias y regresión
+
+El 13 de diciembre de 2026 se verificaron los 20 criterios del bloque en Linux x64. El [inventario de dependencias](SECURITY_DEPENDENCIES.md) recoge las fuentes, versiones, pruebas y límites. F4-REV-001 resuelto para los avisos comprobados. F4-REV-015 mitigado con seguimiento abierto. Esta matriz conserva los 40 criterios generales propuestos para Fase 4 y no modifica los demás hallazgos ni ADR. Fase 4.1 cerrada técnicamente. Fase 4 en progreso. Producción NO-GO.
+
+| ID | Criterio del bloque | Resultado | Evidencia |
+|---|---|---|---|
+| 1 | Rama desde Fase 3 | PASS | HEAD 8709fe37fd97af0a968afa2c1715649dd2210a2c |
+| 2 | Worktree independiente | PASS | projecto_landing-fase-4 |
+| 3 | Referencias anteriores intactas | PASS | Cinco SHA comprobados |
+| 4 | Versiones iniciales registradas | PASS | Manifiestos, lockfile y huellas de partida |
+| 5 | Avisos oficiales contrastados | PASS | GitHub, proveedores y npm, 24 identificadores |
+| 6 | Directas y transitivas revisadas | PASS | 27 directas, 488 combinaciones del lockfile y 408 instaladas |
+| 7 | Actualización compatible dentro de Next 15 | PASS | 15.5.29, peers y tres builds |
+| 8 | Avisos aplicables tratados o bloqueados | PASS | 13 de producción corregidos, 11 de herramientas con seguimiento separado |
+| 9 | Sin cambios mayores no autorizados | PASS | Comparación de todas las versiones |
+| 10 | Cambios justificados | PASS | 41 actualizaciones y un selector de WASM |
+| 11 | Instalación congelada reproducible | PASS | Desde registros con caché Yarn vacía y desde caché, mismo inventario instalado |
+| 12 | TypeScript | PASS | tsc --noEmit --incremental false |
+| 13 | ESLint | PASS | Cero errores y siete advertencias previas |
+| 14 | 27 pruebas anteriores | PASS | 29/29 con dos pruebas adicionales |
+| 15 | Migraciones y Fase 0 | PASS | Base nueva, actualización, recuperación y aislamiento |
+| 16 | Build y smoke en ambos estados | PASS | 30 comprobaciones HTTP, dos ejecuciones false y una true |
+| 17 | Chromium y E2E administrativo | PASS | Tres recorridos completos con carga de imagen, persistencia y logout |
+| 18 | Documentación y riesgos | PASS | Inventario, entorno, plan y checklist |
+| 19 | Sin nuevos P0/P1 detectados | PASS | Sin avisos nuevos ni regresiones observadas en el alcance probado |
+| 20 | Sin cambios empresariales o productivos | PASS | Entornos temporales sintéticos. Sin despliegue |
+
+### Fase 4.1.1 — Seguridad de la cadena de suministro y herramientas de desarrollo
+
+Propuesta pendiente de autorización. Siguen abiertos los once avisos de desarrollo (uno crítico, seis altos y cuatro moderados). Revisar las cadenas y condiciones documentadas en el [inventario](SECURITY_DEPENDENCIES.md) antes de habilitar Windows o CI/CD externo. La evaluación de la migración mayor de Next.js sigue pendiente para antes del fin del soporte de seguridad de la rama 15, el 31 de enero de 2027. Ninguna de estas intervenciones se ha iniciado.
