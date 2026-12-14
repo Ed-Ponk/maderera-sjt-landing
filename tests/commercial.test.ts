@@ -1,6 +1,35 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { directory, inquiry, normalizeMobile, quotationsEnabled, resolveBranch, availability, dimensions } from "../src/shared/lib/commercial";
+import { contactoFormSchema } from "../src/admin/contactos/schema";
+import { productoFormSchema } from "../src/admin/productos/schema";
+
+describe("Contratos de formularios comerciales", () => {
+  it("normaliza el contacto y conserva los errores de validación", () => {
+    const input = { nombre: " Canal ", whatsapp: "+51 900-000-001", cargo: "  " };
+    assert.deepEqual(contactoFormSchema.parse(input), {
+      nombre: "Canal", whatsapp: "51900000001", cargo: null, activo: true,
+    });
+    const invalid = contactoFormSchema.safeParse({ ...input, whatsapp: "incorrecto" });
+    assert.equal(invalid.success, false);
+    assert.deepEqual(invalid.error.flatten().fieldErrors.whatsapp, ["Ingresa un móvil peruano válido."]);
+  });
+
+  it("distingue valores ausentes, vacíos y estados inválidos de producto", () => {
+    const input = { nombre: "Prueba", descripcion: "Sintética", tipoProducto: "ACABADO", categoriaId: "cat" };
+    const parsed = productoFormSchema.parse({ ...input, espesorMm: " " });
+    assert.equal(parsed.espesorMm, null);
+    assert.equal(parsed.anchoMm, undefined);
+    assert.equal(parsed.destacado, false);
+    assert.deepEqual(parsed.imagenes, []);
+    assert.deepEqual(parsed.estadosPorSede, {});
+    for (const estado of ["DISPONIBLE", "A_PEDIDO", "NO_DISPONIBLE", "SIN_REGISTRO"]) {
+      assert.equal(productoFormSchema.parse({ ...input, estadosPorSede: { a: estado } }).estadosPorSede.a, estado);
+    }
+    assert.equal(productoFormSchema.safeParse({ ...input, estadosPorSede: { a: "OTRO" } }).success, false);
+    assert.equal(productoFormSchema.safeParse({ ...input, tipoProducto: undefined }).success, false);
+  });
+});
 
 describe("Política del cotizador", () => {
   for (const value of [undefined, "false", "true", "TRUE", " true ", "1", ""]) {

@@ -111,6 +111,29 @@ try {
   await waitFor('location.pathname.startsWith("/admin") && !location.pathname.includes("/login")', "logged in");
   console.log("LOGIN_OK");
 
+  // Exercise Sharp through the authenticated endpoint and read anonymously.
+  const image = await evaluate(`(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1200;
+    canvas.height = 600;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#407650";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const png = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+    const form = new FormData();
+    form.append("file", png, "sintetica.png");
+    const upload = await fetch("/api/uploads?target=productos", { method: "POST", body: form });
+    if (!upload.ok) throw Error("Upload HTTP " + upload.status);
+    const { url } = await upload.json();
+    if (!url.startsWith("/uploads/productos/") || !url.endsWith(".webp")) throw Error("Unexpected image URL");
+    const read = await fetch(url, { credentials: "omit", cache: "no-store" });
+    if (!read.ok || read.redirected) throw Error("Public image HTTP " + read.status);
+    const bitmap = await createImageBitmap(await read.blob());
+    return [read.headers.get("content-type"), bitmap.width, bitmap.height];
+  })()`);
+  assert.deepEqual(image, ["image/webp", 1000, 500]);
+  console.log("SHARP_UPLOAD_PUBLIC_OK");
+
   async function createContact(name, whatsapp) {
     await goto("/admin/contactos/nuevo");
     await setNative('input[placeholder="Ej: Ventas Talara"]', name);
