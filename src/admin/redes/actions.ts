@@ -1,10 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import type { z } from "zod";
 import { prisma } from "@/shared/lib/prisma";
-import { requireRole } from "@/admin/auth/current-user";
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import {
   redSocialFormSchema,
   type RedSocialFormFieldErrors,
@@ -25,18 +24,10 @@ function flattenErrors(error: z.ZodError): RedSocialFormFieldErrors {
   return result;
 }
 
-async function authorizeRedesEditor() {
-  try {
-    return await requireRole("ADMIN");
-  } catch {
-    redirect("/admin/login");
-  }
-}
-
 export async function createRedSocial(
   input: RedSocialFormValues
 ): Promise<RedSocialActionResult> {
-  await authorizeRedesEditor();
+  await requirePanelAccess();
 
   const parsed = redSocialFormSchema.safeParse(input);
   if (!parsed.success) {
@@ -62,7 +53,8 @@ export async function updateRedSocial(
   id: string,
   input: RedSocialFormValues
 ): Promise<RedSocialActionResult> {
-  await authorizeRedesEditor();
+  await requirePanelAccess();
+  if (typeof id !== "string" || !id.trim()) return { ok: false, message: "Datos inválidos" };
 
   const parsed = redSocialFormSchema.safeParse(input);
   if (!parsed.success) {
@@ -89,7 +81,8 @@ export async function updateRedSocial(
 }
 
 export async function deleteRedSocial(id: string): Promise<RedSocialActionResult> {
-  await authorizeRedesEditor();
+  await requirePanelAccess();
+  if (typeof id !== "string" || !id.trim()) return { ok: false, message: "Datos inválidos" };
 
   const exists = await prisma.redSocial.findUnique({ where: { id }, select: { id: true } });
   if (!exists) return { ok: false, message: "Red social no encontrada" };

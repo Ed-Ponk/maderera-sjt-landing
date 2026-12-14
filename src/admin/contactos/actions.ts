@@ -1,12 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { normalizeMobile } from "@/shared/lib/commercial";
 import type { z } from "zod";
 import { prisma } from "@/shared/lib/prisma";
-import { requireRole } from "@/admin/auth/current-user";
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import {
   contactoFormSchema,
   type ContactoFormFieldErrors,
@@ -27,16 +26,7 @@ function flattenErrors(error: z.ZodError): ContactoFormFieldErrors {
   return result;
 }
 
-async function authorizeContactoEditor() {
-  try {
-    return await requireRole("ADMIN");
-  } catch {
-    redirect("/admin/login");
-  }
-}
-
 async function save(input: ContactoFormValues, id?: string): Promise<ContactoActionResult> {
-  await authorizeContactoEditor();
   const parsed = contactoFormSchema.safeParse(input);
   if (!parsed.success) return { ok: false, fieldErrors: flattenErrors(parsed.error) };
   const data = { ...parsed.data, cargo: parsed.data.cargo ?? null };
@@ -60,16 +50,19 @@ async function save(input: ContactoFormValues, id?: string): Promise<ContactoAct
 }
 
 export async function createContacto(input: ContactoFormValues) {
+  await requirePanelAccess();
   return save(input);
 }
 
 export async function updateContacto(id: string, input: ContactoFormValues) {
-  if (typeof id !== "string" || !id) return { ok: false, message: "Contacto inválido" } as const;
+  await requirePanelAccess();
+  if (typeof id !== "string" || !id.trim()) return { ok: false, message: "Contacto inválido" } as const;
   return save(input, id);
 }
 
 export async function deleteContacto(id: string): Promise<ContactoActionResult> {
-  await authorizeContactoEditor();
+  await requirePanelAccess();
+  if (typeof id !== "string" || !id.trim()) return { ok: false, message: "Datos inválidos" };
 
   const exists = await prisma.contacto.findUnique({ where: { id }, select: { id: true } });
   if (!exists) return { ok: false, message: "Contacto no encontrado" };

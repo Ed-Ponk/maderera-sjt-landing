@@ -1,3 +1,4 @@
+import { lstatSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -71,4 +72,13 @@ export async function processAndSaveImage(
   await writeFile(resolve(dir, filename), outBuffer, { flag: "wx" });
 
   return `/uploads/${target}/${filename}`;
+}
+
+// Las cargas pertenecen al módulo, no a una sede ni a un usuario.
+export function acceptsImage(url: string, target: ImageTarget): boolean {
+  if (/^\/(?:images\/)?[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(png|jpe?g|webp)$/i.test(url)) return true;
+  const parts = url.split("/");
+  if (parts.length !== 4 || !url.startsWith('/uploads/' + target + '/') || !url.endsWith(".webp")) return false;
+  const path = resolveWithinImages(target, parts[3]);
+  return !!path && lstatSync(path, { throwIfNoEntry: false })?.isFile() === true;
 }

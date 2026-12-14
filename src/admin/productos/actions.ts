@@ -1,10 +1,10 @@
 "use server";
 
+import { acceptsImage } from "@/admin/lib/images";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import type { z } from "zod";
 import { prisma } from "@/shared/lib/prisma";
-import { getCurrentUser, requireRole } from "@/admin/auth/current-user";
+import { requirePanelAccess, requireRole } from "@/admin/auth/current-user";
 import { uniqueSlug } from "@/admin/lib/unique-slug";
 import {
   productoFormSchema,
@@ -16,8 +16,6 @@ export type ProductoActionResult =
   | { ok: true }
   | { ok: false; message?: string; fieldErrors?: ProductoFormFieldErrors };
 
-const ALLOWED = ["ADMIN", "VENDEDOR"] as const;
-
 function flattenErrors(error: z.ZodError): ProductoFormFieldErrors {
   const result: ProductoFormFieldErrors = {};
   for (const issue of error.issues) {
@@ -26,15 +24,6 @@ function flattenErrors(error: z.ZodError): ProductoFormFieldErrors {
     result[key]!.push(issue.message);
   }
   return result;
-}
-
-async function authorizeProductoEditor() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/admin/login");
-  if (!ALLOWED.includes(user.rol as (typeof ALLOWED)[number])) {
-    throw new Error("Acceso restringido");
-  }
-  return user;
 }
 
 function buildProductData(data: ProductoFormValues) {
@@ -56,13 +45,16 @@ function buildProductData(data: ProductoFormValues) {
 }
 
 async function saveProduct(input: ProductoFormValues, id?: string): Promise<ProductoActionResult> {
-  await authorizeProductoEditor();
   const parsed = productoFormSchema.safeParse(input);
   if (!parsed.success) return { ok: false, fieldErrors: flattenErrors(parsed.error) };
   const data = parsed.data;
   const error = await prisma.$transaction(async tx => {
-    const existing = id === undefined ? null : await tx.producto.findUnique({ where: { id } });
+    const existing = id === undefined ? null : await tx.producto.findUnique({ where: { id }, include: { imagenes: true } });
     if (id !== undefined && !existing) return "Producto no encontrado";
+    const previous = new Set([existing?.imagenUrl, ...(existing?.imagenes.map(i => i.url) ?? [])]);
+    if (data.imagenes.some(url => !previous.has(url) && !acceptsImage(url, "productos"))) {
+      return "Imagen de producto inválida";
+    }
     if (!await tx.categoria.findUnique({ where: { id: data.categoriaId } })) return "Categoría inexistente";
     const ids = Object.keys(data.estadosPorSede);
     const count = await tx.sede.count({ where: { activa: true, id: { in: ids } } });
@@ -93,16 +85,19 @@ async function saveProduct(input: ProductoFormValues, id?: string): Promise<Prod
 }
 
 export async function createProducto(input: ProductoFormValues) {
+  await requirePanelAccess("productos");
   return saveProduct(input);
 }
 
 export async function updateProducto(id: string, input: ProductoFormValues): Promise<ProductoActionResult> {
-  if (typeof id !== "string" || !id) return { ok: false, message: "Producto inválido" };
+  await requirePanelAccess("productos");
+  if (typeof id !== "string" || !id.trim()) return { ok: false, message: "Producto inválido" };
   return saveProduct(input, id);
 }
 
 export async function deleteProducto(id: string): Promise<ProductoActionResult> {
   await requireRole("ADMIN");
+  if (typeof id !== "string" || !id.trim()) return { ok: false, message: "Datos inválidos" };
 
   const exists = await prisma.producto.findUnique({ where: { id }, select: { id: true } });
   if (!exists) return { ok: false, message: "Producto no encontrado" };

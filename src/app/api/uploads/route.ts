@@ -11,23 +11,10 @@ import {
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const user = await getCurrentUser();
+  const user = await getCurrentUser().catch(() => null);
   if (!user) {
     return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   }
-
-  // Rate limiting de uploads: 15 intentos/15min por IP (más permisivo que login)
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip") ||
-    "unknown";
-  if (tooManyAttempts(ip)) {
-    return NextResponse.json(
-      { error: "Demasiados intentos de subida. Inténtalo de nuevo en 15 minutos." },
-      { status: 429 }
-    );
-  }
-  recordFailure(ip);
 
   const url = new URL(request.url);
   const target = url.searchParams.get("target") as ImageTarget | null;
@@ -42,8 +29,20 @@ export async function POST(request: Request) {
     );
   }
 
-  const form = await request.formData();
-  const file = form.get("file");
+  const ip =
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip") ||
+    "unknown";
+  if (tooManyAttempts(ip)) {
+    return NextResponse.json(
+      { error: "Demasiados intentos de subida. Inténtalo de nuevo en 15 minutos." },
+      { status: 429 }
+    );
+  }
+  recordFailure(ip);
+
+  const form = await request.formData().catch(() => null);
+  const file = form?.get("file");
   if (!(file instanceof File)) {
     return NextResponse.json({ error: "Falta el archivo" }, { status: 400 });
   }
@@ -56,8 +55,7 @@ export async function POST(request: Request) {
   try {
     const url = await processAndSaveImage(buffer, target);
     return NextResponse.json({ url });
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "No se pudo procesar la imagen";
-    return NextResponse.json({ error: message }, { status: 400 });
+  } catch {
+    return NextResponse.json({ error: "No se pudo procesar la imagen" }, { status: 400 });
   }
 }

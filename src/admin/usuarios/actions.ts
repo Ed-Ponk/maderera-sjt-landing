@@ -1,10 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import type { z } from "zod";
 import { prisma } from "@/shared/lib/prisma";
-import { requireRole } from "@/admin/auth/current-user";
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import { hashPassword } from "@/admin/auth/password";
 import {
   createUsuarioSchema,
@@ -30,14 +29,6 @@ function flattenErrors(error: z.ZodError): UsuarioFormFieldErrors {
 
 function isUniqueViolation(e: unknown): boolean {
   return typeof e === "object" && e !== null && (e as { code?: string }).code === "P2002";
-}
-
-async function authorizeUsuarioEditor() {
-  try {
-    return await requireRole("ADMIN");
-  } catch {
-    redirect("/admin/login");
-  }
 }
 
 /**
@@ -66,7 +57,7 @@ async function ensureNotLastActiveAdmin(
 export async function createUsuario(
   input: CreateUsuarioValues
 ): Promise<UsuarioActionResult> {
-  await authorizeUsuarioEditor();
+  await requirePanelAccess();
 
   const parsed = createUsuarioSchema.safeParse(input);
   if (!parsed.success) {
@@ -99,7 +90,8 @@ export async function updateUsuario(
   id: string,
   input: UpdateUsuarioValues
 ): Promise<UsuarioActionResult> {
-  await authorizeUsuarioEditor();
+  await requirePanelAccess();
+  if (typeof id !== "string" || !id.trim()) return { ok: false, message: "Datos inválidos" };
 
   const parsed = updateUsuarioSchema.safeParse(input);
   if (!parsed.success) {
@@ -147,7 +139,8 @@ export async function setActivo(
   id: string,
   activo: boolean
 ): Promise<UsuarioActionResult> {
-  await authorizeUsuarioEditor();
+  await requirePanelAccess();
+  if (typeof id !== "string" || !id.trim() || typeof activo !== "boolean") return { ok: false, message: "Datos inválidos" };
 
   const exists = await prisma.usuario.findUnique({
     where: { id },
@@ -169,7 +162,8 @@ export async function setActivo(
 export async function deleteUsuario(
   id: string
 ): Promise<UsuarioActionResult> {
-  await authorizeUsuarioEditor();
+  await requirePanelAccess();
+  if (typeof id !== "string" || !id.trim()) return { ok: false, message: "Datos inválidos" };
 
   const exists = await prisma.usuario.findUnique({
     where: { id },

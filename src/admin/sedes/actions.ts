@@ -1,10 +1,10 @@
 "use server";
 
+import { acceptsImage } from "@/admin/lib/images";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import type { z } from "zod";
 import { prisma } from "@/shared/lib/prisma";
-import { requireRole } from "@/admin/auth/current-user";
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import { uniqueSlug } from "@/admin/lib/unique-slug";
 import {
   sedeFormSchema,
@@ -26,14 +26,6 @@ function flattenErrors(error: z.ZodError): SedeFormFieldErrors {
   return result;
 }
 
-async function authorizeSedeEditor() {
-  try {
-    return await requireRole("ADMIN");
-  } catch {
-    redirect("/admin/login");
-  }
-}
-
 function buildSedeData(data: SedeFormValues) {
   return {
     nombre: data.nombre,
@@ -49,7 +41,7 @@ function buildSedeData(data: SedeFormValues) {
 export async function createSede(
   input: SedeFormValues
 ): Promise<SedeActionResult> {
-  await authorizeSedeEditor();
+  await requirePanelAccess();
 
   const parsed = sedeFormSchema.safeParse(input);
   if (!parsed.success) {
@@ -57,6 +49,9 @@ export async function createSede(
   }
 
   const data = parsed.data;
+  if (data.imagenes.some(url => !acceptsImage(url, "sedes"))) {
+    return { ok: false, message: "Imagen de sede inválida" };
+  }
   if (data.contactoId && !await prisma.contacto.findUnique({ where: { id: data.contactoId }, select: { id: true } })) {
     return { ok: false, message: "El contacto seleccionado ya no existe." };
   }
@@ -89,7 +84,8 @@ export async function updateSede(
   id: string,
   input: SedeFormValues
 ): Promise<SedeActionResult> {
-  await authorizeSedeEditor();
+  await requirePanelAccess();
+  if (typeof id !== "string" || !id.trim()) return { ok: false, message: "Datos inválidos" };
 
   const parsed = sedeFormSchema.safeParse(input);
   if (!parsed.success) {
@@ -116,6 +112,9 @@ export async function updateSede(
 
   const urls = existing.imagenes.length ? existing.imagenes.map(i => i.url)
     : existing.imagenUrl ? [existing.imagenUrl] : [];
+  if (data.imagenes.some(url => !urls.includes(url) && !acceptsImage(url, "sedes"))) {
+    return { ok: false, message: "Imagen de sede inválida" };
+  }
   const changed = JSON.stringify(urls) !== JSON.stringify(data.imagenes);
   await prisma.sede.update({
     where: { id },
@@ -139,7 +138,8 @@ export async function updateSede(
 }
 
 export async function deleteSede(id: string): Promise<SedeActionResult> {
-  await authorizeSedeEditor();
+  await requirePanelAccess();
+  if (typeof id !== "string" || !id.trim()) return { ok: false, message: "Datos inválidos" };
 
   const exists = await prisma.sede.findUnique({ where: { id }, select: { id: true } });
   if (!exists) return { ok: false, message: "Sede no encontrada" };

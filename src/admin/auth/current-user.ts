@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { auth } from "@/admin/auth/auth";
 import { prisma } from "@/shared/lib/prisma";
 import type { Rol } from "@prisma/client";
@@ -22,11 +23,18 @@ export type AuthState =
  */
 export async function getAuthState(): Promise<AuthState> {
   const session = await auth();
-  const id = (session?.user as { id?: string } | undefined)?.id;
-  if (!id) return { kind: "anonymous" };
+  if (!session) return { kind: "anonymous" };
+  const id = session.user?.id;
+  if (typeof id !== "string" || !id.trim()) return { kind: "expired" };
 
-  const user = await prisma.usuario.findUnique({ where: { id } });
-  if (!user || !user.activo) return { kind: "expired" };
+  const user = await prisma.usuario.findUnique({
+    where: { id },
+    select: { id: true, nombre: true, email: true, activo: true, rol: true },
+  }).catch(() => null);
+  if (!user || user.id !== id || user.activo !== true ||
+      (user.rol !== "ADMIN" && user.rol !== "VENDEDOR")) {
+    return { kind: "expired" };
+  }
 
   return {
     kind: "authenticated",
@@ -44,4 +52,13 @@ export async function requireRole(rol: Rol): Promise<CurrentUser> {
   if (!user) throw new Error("No autenticado");
   if (user.rol !== rol) throw new Error("Acceso restringido");
   return user;
+}
+
+// Solo productos admite ambos roles. Una sección nueva requiere ADMIN por defecto.
+export async function requirePanelAccess(scope: "ADMIN" | "productos" = "ADMIN") {
+  const state = await getAuthState();
+  if (state.kind === "anonymous") redirect("/admin/login");
+  if (state.kind === "expired") redirect("/admin/login?expired=1");
+  if (scope !== "productos" && state.user.rol !== "ADMIN") redirect("/admin/productos");
+  return state.user;
 }

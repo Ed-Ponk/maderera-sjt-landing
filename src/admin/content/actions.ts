@@ -1,10 +1,10 @@
 "use server";
 
-import { redirect } from "next/navigation";
+import { acceptsImage } from "@/admin/lib/images";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/shared/lib/prisma";
-import { requireRole } from "@/admin/auth/current-user";
+import { requirePanelAccess } from "@/admin/auth/current-user";
 import { CONTENT_IMAGE_KEYS } from "./content";
 
 export type ContentActionResult =
@@ -18,24 +18,18 @@ const schema = z.object({
   value: z.string().trim().min(1, "La URL de la imagen es requerida"),
 });
 
-async function authorizeContentEditor() {
-  try {
-    return await requireRole("ADMIN");
-  } catch {
-    redirect("/admin/login");
-  }
-}
-
 export async function updateSiteContent(
   key: string,
   value: string
 ): Promise<ContentActionResult> {
-  await authorizeContentEditor();
+  await requirePanelAccess();
 
   const parsed = schema.safeParse({ key, value });
   if (!parsed.success) {
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   }
+
+  if (!acceptsImage(parsed.data.value, "contenido")) return { ok: false, message: "Imagen inválida" };
 
   await prisma.siteContent.upsert({
     where: { key: parsed.data.key },
