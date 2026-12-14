@@ -3,8 +3,10 @@
 import { revalidatePath } from "next/cache";
 import type { z } from "zod";
 import { prisma } from "@/shared/lib/prisma";
-import { requirePanelAccess } from "@/admin/auth/current-user";
-import { hashPassword } from "@/admin/auth/password";
+import { requirePanelAccess, type CurrentUser } from "@/admin/auth/current-user";
+import { redirect } from "next/navigation";
+import { Denied, writeUser, type Mutation } from "./write";
+import { hashPassword, verifyPassword } from "@/admin/auth/password";
 import {
   createUsuarioSchema,
   updateUsuarioSchema,
@@ -27,155 +29,63 @@ function flattenErrors(error: z.ZodError): UsuarioFormFieldErrors {
   return result;
 }
 
-function isUniqueViolation(e: unknown): boolean {
-  return typeof e === "object" && e !== null && (e as { code?: string }).code === "P2002";
-}
-
-/**
- * Protección anti auto-bloqueo: no se puede desactivar, borrar ni degradar
- * (a VENDEDOR) al ÚLTIMO admin activo del sistema. Devuelve un mensaje de error
- * o null si la operación es segura.
- */
-async function ensureNotLastActiveAdmin(
-  targetId: string
-): Promise<string | null> {
-  const target = await prisma.usuario.findUnique({
-    where: { id: targetId },
-    select: { rol: true, activo: true },
-  });
-  if (!target || target.rol !== "ADMIN" || !target.activo) return null;
-
-  const others = await prisma.usuario.count({
-    where: { rol: "ADMIN", activo: true, id: { not: targetId } },
-  });
-  if (others === 0) {
-    return "No se puede desactivar/eliminar al único admin activo del sistema";
+function failure(error: unknown): UsuarioActionResult {
+  if (error instanceof Denied) return { ok: false, message: error.message };
+  const code = (error as { code?: string } | null)?.code;
+  if (code === "P2002") return { ok: false, fieldErrors: { email: ["Ya existe un usuario con ese email"] } };
+  if (code && ["P1008", "P2024", "P2028", "P2034"].includes(code)) {
+    return { ok: false, message: "Conflicto de escritura. Recarga antes de reintentar." };
   }
-  return null;
+  return { ok: false, message: "No se pudo guardar el cambio." };
 }
 
-export async function createUsuario(
-  input: CreateUsuarioValues
-): Promise<UsuarioActionResult> {
-  await requirePanelAccess();
+async function commit(actor: CurrentUser, prepare: () => Promise<Mutation>): Promise<UsuarioActionResult> {
+  let revoked: boolean;
+  try {
+    revoked = await writeUser(prisma, actor, await prepare());
+  } catch (error) {
+    return failure(error);
+  }
+  revalidatePath("/admin/usuarios");
+  if (revoked) redirect("/admin/login?expired=1");
+  return { ok: true };
+}
 
+export async function createUsuario(input: CreateUsuarioValues): Promise<UsuarioActionResult> {
+  const actor = await requirePanelAccess();
   const parsed = createUsuarioSchema.safeParse(input);
-  if (!parsed.success) {
-    return { ok: false, fieldErrors: flattenErrors(parsed.error) };
-  }
-
-  try {
-    await prisma.usuario.create({
-      data: {
-        nombre: parsed.data.nombre,
-        email: parsed.data.email.toLowerCase(),
-        passwordHash: await hashPassword(parsed.data.password),
-        rol: parsed.data.rol,
-        activo: parsed.data.activo,
-      },
-      select: { id: true },
-    });
-
-    revalidatePath("/admin/usuarios");
-    return { ok: true };
-  } catch (e) {
-    if (isUniqueViolation(e)) {
-      return { ok: false, fieldErrors: { email: ["Ya existe un usuario con ese email"] } };
-    }
-    throw e;
-  }
+  if (!parsed.success) return { ok: false, fieldErrors: flattenErrors(parsed.error) };
+  const { nombre, email, rol, activo, password } = parsed.data;
+  return commit(actor, async () => ({
+    kind: "create", fields: { nombre, email: email.toLowerCase(), rol, activo, passwordHash: await hashPassword(password) },
+  }));
 }
 
-export async function updateUsuario(
-  id: string,
-  input: UpdateUsuarioValues
-): Promise<UsuarioActionResult> {
-  await requirePanelAccess();
+export async function updateUsuario(id: string, input: UpdateUsuarioValues): Promise<UsuarioActionResult> {
+  const actor = await requirePanelAccess();
   if (typeof id !== "string" || !id.trim()) return { ok: false, message: "Datos inválidos" };
-
   const parsed = updateUsuarioSchema.safeParse(input);
-  if (!parsed.success) {
-    return { ok: false, fieldErrors: flattenErrors(parsed.error) };
-  }
-
-  const exists = await prisma.usuario.findUnique({
-    where: { id },
-    select: { id: true },
+  if (!parsed.success) return { ok: false, fieldErrors: flattenErrors(parsed.error) };
+  const { nombre, email, rol, activo, password } = parsed.data;
+  return commit(actor, async () => {
+    const fields = { nombre, email: email.toLowerCase(), rol, activo };
+    if (password === undefined) return { kind: "edit", id, fields };
+    const target = await prisma.usuario.findUnique({ where: { id }, select: { passwordHash: true } });
+    if (!target) throw new Denied("Usuario no encontrado");
+    const same = await verifyPassword(password, target.passwordHash);
+    return { kind: "edit", id, comparedHash: target.passwordHash,
+      samePassword: same, fields: { ...fields, passwordHash: await hashPassword(password) } };
   });
-  if (!exists) return { ok: false, message: "Usuario no encontrado" };
-
-  // Protección: un rol degradado a VENDEDOR o un admin desactivado reduce el
-  // número de admins activos; no permitirlo si sería el último.
-  if (parsed.data.rol === "VENDEDOR" || parsed.data.activo === false) {
-    const blocked = await ensureNotLastActiveAdmin(id);
-    if (blocked) return { ok: false, message: blocked };
-  }
-
-  try {
-    await prisma.usuario.update({
-      where: { id },
-      data: {
-        nombre: parsed.data.nombre,
-        email: parsed.data.email.toLowerCase(),
-        ...(parsed.data.rol !== undefined ? { rol: parsed.data.rol } : {}),
-        ...(parsed.data.activo !== undefined ? { activo: parsed.data.activo } : {}),
-        ...(parsed.data.password
-          ? { passwordHash: await hashPassword(parsed.data.password) }
-          : {}),
-      },
-    });
-  } catch (e) {
-    if (isUniqueViolation(e)) {
-      return { ok: false, fieldErrors: { email: ["Ya existe un usuario con ese email"] } };
-    }
-    throw e;
-  }
-
-  revalidatePath("/admin/usuarios");
-  return { ok: true };
 }
 
-export async function setActivo(
-  id: string,
-  activo: boolean
-): Promise<UsuarioActionResult> {
-  await requirePanelAccess();
+export async function setActivo(id: string, activo: boolean): Promise<UsuarioActionResult> {
+  const actor = await requirePanelAccess();
   if (typeof id !== "string" || !id.trim() || typeof activo !== "boolean") return { ok: false, message: "Datos inválidos" };
-
-  const exists = await prisma.usuario.findUnique({
-    where: { id },
-    select: { id: true },
-  });
-  if (!exists) return { ok: false, message: "Usuario no encontrado" };
-
-  if (!activo) {
-    const blocked = await ensureNotLastActiveAdmin(id);
-    if (blocked) return { ok: false, message: blocked };
-  }
-
-  await prisma.usuario.update({ where: { id }, data: { activo } });
-
-  revalidatePath("/admin/usuarios");
-  return { ok: true };
+  return commit(actor, async () => ({ kind: "edit", id, fields: { activo } }));
 }
 
-export async function deleteUsuario(
-  id: string
-): Promise<UsuarioActionResult> {
-  await requirePanelAccess();
+export async function deleteUsuario(id: string): Promise<UsuarioActionResult> {
+  const actor = await requirePanelAccess();
   if (typeof id !== "string" || !id.trim()) return { ok: false, message: "Datos inválidos" };
-
-  const exists = await prisma.usuario.findUnique({
-    where: { id },
-    select: { id: true },
-  });
-  if (!exists) return { ok: false, message: "Usuario no encontrado" };
-
-  const blocked = await ensureNotLastActiveAdmin(id);
-  if (blocked) return { ok: false, message: blocked };
-
-  await prisma.usuario.delete({ where: { id } });
-
-  revalidatePath("/admin/usuarios");
-  return { ok: true };
+  return commit(actor, async () => ({ kind: "delete", id }));
 }

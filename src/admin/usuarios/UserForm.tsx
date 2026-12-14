@@ -74,17 +74,17 @@ export function UserForm({ initial, usuarioId }: UserFormProps) {
     const payload = {
       nombre: state.nombre.trim(),
       email: state.email.trim(),
-      password: state.password.trim(),
     };
 
     try {
       const result: UsuarioActionResult = usuarioId
         ? await updateUsuario(usuarioId, {
             ...payload,
+            ...(state.password !== "" ? { password: state.password } : {}),
             ...(state.rol !== initial?.rol ? { rol: state.rol } : {}),
             ...(state.activo !== initial?.activo ? { activo: state.activo } : {}),
           })
-        : await createUsuario({ ...payload, rol: state.rol, activo: state.activo });
+        : await createUsuario({ ...payload, password: state.password, rol: state.rol, activo: state.activo });
 
       if (result.ok) {
         if (closeModal) {
@@ -150,7 +150,7 @@ export function UserForm({ initial, usuarioId }: UserFormProps) {
         as="div"
         label={usuarioId ? "Nueva contraseña (opcional)" : "Contraseña"}
         error={fieldErrors.password?.[0]}
-        hint={usuarioId ? "Dejá el campo vacío para no cambiar la contraseña actual." : "Mínimo 8 caracteres."}
+        hint={(usuarioId ? "Deja vacío para conservarla. " : "") + "Mínimo 15 caracteres Unicode y máximo 72 bytes UTF-8. Se conservan los espacios."}
       >
         <PasswordInput
           value={state.password}

@@ -1,4 +1,5 @@
-import bcrypt from "bcryptjs";
+import { fitsBcrypt, validVersion } from "./policy";
+import { verifyPassword } from "./password";
 import { prisma } from "@/shared/lib/prisma";
 
 /**
@@ -13,20 +14,30 @@ export async function verifyCredentials(
       ? credentials.email.toLowerCase().trim()
       : "";
   const password =
-    typeof credentials?.password === "string" ? credentials.password.trim() : "";
+    typeof credentials?.password === "string" ? credentials.password : "";
 
-  if (!email || !password) return null;
+  if (!email || !fitsBcrypt(password)) return null;
 
-  const user = await prisma.usuario.findUnique({ where: { email } });
-  if (!user || !user.activo) return null;
+  const user = await prisma.usuario.findUnique({ where: { email } }).catch(() => {
+    console.error("AUTH_IDENTITY_LOOKUP_FAILED");
+    return null;
+  });
+  // Mismo coste para una cuenta inexistente. El resultado nunca concede acceso.
+  const dummy = "$2b$12$" + ".".repeat(53);
+  const valid = await verifyPassword(password, user?.passwordHash ?? dummy);
+  if (!user || !valid || !user.activo || !validVersion(user.sessionVersion) ||
+      (user.rol !== "ADMIN" && user.rol !== "VENDEDOR")) return null;
 
-  const valid = await bcrypt.compare(password, user.passwordHash);
-  if (!valid) return null;
+  // No adoptar una versión nueva tras verificar un hash anterior.
+  const current = await prisma.usuario.findUnique({
+    where: { id: user.id },
+    select: { email: true, activo: true, rol: true, sessionVersion: true, passwordHash: true },
+  }).catch(() => {
+    console.error("AUTH_IDENTITY_RECHECK_FAILED");
+    return null;
+  });
+  if (!current?.activo || current.email !== email || current.rol !== user.rol ||
+      current.passwordHash !== user.passwordHash || current.sessionVersion !== user.sessionVersion) return null;
 
-  return {
-    id: user.id,
-    email: user.email,
-    name: user.nombre,
-    rol: user.rol,
-  };
+  return { id: user.id, email, name: user.nombre, rol: user.rol, sessionVersion: user.sessionVersion };
 }

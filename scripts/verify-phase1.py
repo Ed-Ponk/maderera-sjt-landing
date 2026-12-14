@@ -84,6 +84,7 @@ def copy_sources(app):
               "tests/usuarios.test.ts", "tests/fixtures.mjs", "scripts/verify-phase1.py"]
     # Incluye fuentes nuevas durante la validación previa al commit.
     files = sorted(set(files + [
+        "src/admin/auth/policy.ts", "src/admin/usuarios/write.ts",
         "tests/cart-browser.mjs", "tests/admin-e2e.mjs", "tests/commercial.test.ts", "src/cotizacion/components/CartAction.tsx",
         "src/shared/components/Commercial.tsx", "src/shared/lib/commercial.ts", "src/shared/lib/directory.ts",
     ]))
@@ -175,7 +176,7 @@ def run_admin_e2e(app, port, env):
         "const load = createRequire(import.meta.url);\n"
         "const key = load.resolve('../src/admin/auth/auth'); load(key);\n"
         "const admin = await prisma.usuario.findUniqueOrThrow({where:{email:'admin@example.invalid'}});\n"
-        "load.cache[key].exports = {auth: async () => ({user:{id:admin.id}})};\n"
+        "load.cache[key].exports = {auth: async () => ({user:{id:admin.id,sessionVersion:admin.sessionVersion}})};\n"
         "const {deleteContacto} = await import('../src/admin/contactos/actions.ts');\n"
         "const beta = await prisma.contacto.findFirst({ where: { nombre: 'Contacto Beta' } });\n"
         "assert.ok(beta);\n"

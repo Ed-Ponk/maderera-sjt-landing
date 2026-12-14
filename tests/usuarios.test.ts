@@ -34,12 +34,11 @@ describe("Contratos Zod", () => {
   });
 
   it("una edición sin contraseña, rol o estado no aplica valores predeterminados", () => {
-    for (const value of [undefined, "", "  "]) {
-      const result = updateUsuarioSchema.parse({ nombre: data.nombre, email: data.email, password: value });
-      assert.equal(result.password, undefined);
-      assert.equal(result.rol, undefined);
-      assert.equal(result.activo, undefined);
-    }
+    for (const password of ["", "  "]) assert.equal(updateUsuarioSchema.safeParse({ nombre: data.nombre, email: data.email, password }).success, false);
+    const result = updateUsuarioSchema.parse({ nombre: data.nombre, email: data.email });
+    assert.equal(result.password, undefined);
+    assert.equal(result.rol, undefined);
+    assert.equal(result.activo, undefined);
   });
 });
 
@@ -71,7 +70,7 @@ describe("Server Actions y SQLite sintética", () => {
     // Las fronteras de Next se sustituyen antes de importar las acciones.
     // requireRole, la lectura de usuario activo, Prisma y bcrypt son reales.
     substitute("../src/admin/auth/auth", {
-      auth: async () => sessionId ? { user: { id: sessionId, rol: "ADMIN" } } : null,
+      auth: async () => sessionId ? { user: { id: sessionId, sessionVersion: 1, rol: "ADMIN" } } : null,
     });
     substitute("next/cache", { revalidatePath: () => { invalidations++; } });
     ({ prisma } = await import("../src/shared/lib/prisma"));
@@ -106,7 +105,7 @@ describe("Server Actions y SQLite sintética", () => {
       assert.equal(created.rol, rol);
       assert.notEqual(created.passwordHash, password);
       assert.ok(await verifyPassword(password, created.passwordHash));
-      const edit = { nombre: "Editado", email, password: "" };
+      const edit = { nombre: "Editado", email };
       assert.deepEqual(await actions.updateUsuario(created.id, edit), { ok: true });
       const updated = await prisma.usuario.findUniqueOrThrow({ where: { email } });
       assert.equal(updated.nombre, edit.nombre);

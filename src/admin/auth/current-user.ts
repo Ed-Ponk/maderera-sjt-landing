@@ -1,3 +1,4 @@
+import { validVersion } from "./policy";
 import { redirect } from "next/navigation";
 import { auth } from "@/admin/auth/auth";
 import { prisma } from "@/shared/lib/prisma";
@@ -8,6 +9,7 @@ export interface CurrentUser {
   email: string;
   nombre: string;
   rol: Rol;
+  sessionVersion: number;
 }
 
 export type AuthState =
@@ -25,20 +27,25 @@ export async function getAuthState(): Promise<AuthState> {
   const session = await auth();
   if (!session) return { kind: "anonymous" };
   const id = session.user?.id;
+  const version = session.user?.sessionVersion;
+  if (!validVersion(version)) return { kind: "expired" };
   if (typeof id !== "string" || !id.trim()) return { kind: "expired" };
 
   const user = await prisma.usuario.findUnique({
     where: { id },
-    select: { id: true, nombre: true, email: true, activo: true, rol: true },
-  }).catch(() => null);
-  if (!user || user.id !== id || user.activo !== true ||
+    select: { sessionVersion: true, id: true, nombre: true, email: true, activo: true, rol: true },
+  }).catch(() => {
+    console.error("AUTH_STATE_LOOKUP_FAILED");
+    return null;
+  });
+  if (!user || user.sessionVersion !== version || user.id !== id || user.activo !== true ||
       (user.rol !== "ADMIN" && user.rol !== "VENDEDOR")) {
     return { kind: "expired" };
   }
 
   return {
     kind: "authenticated",
-    user: { id: user.id, email: user.email, nombre: user.nombre, rol: user.rol },
+    user: { sessionVersion: version, id: user.id, email: user.email, nombre: user.nombre, rol: user.rol },
   };
 }
 

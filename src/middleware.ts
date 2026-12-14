@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { validVersion } from "./admin/auth/policy";
 import { decode } from "next-auth/jwt";
 
 const ADMIN_HOST = process.env.ADMIN_HOST ?? "admin.madererasjt.com";
@@ -11,11 +12,12 @@ async function getJwt(req: NextRequest) {
   const raw = req.cookies.get(cookieName)?.value;
   if (!raw) return null;
   try {
-    return await decode({
+    const token = await decode({
       token: raw,
       salt: cookieName,
       secret: process.env.AUTH_SECRET!,
     });
+    return validVersion(token?.sessionVersion) && typeof token?.id === "string" && token.id.trim() ? token : null;
   } catch {
     return null;
   }

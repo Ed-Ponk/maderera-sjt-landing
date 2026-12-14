@@ -20,13 +20,17 @@ export function LoginForm() {
 
     const res = await signIn("credentials", {
       email: email.trim(),
-      password: password.trim(),
+      password,
       redirect: false,
-    });
+    }).catch(() => undefined);
 
     setLoading(false);
 
-    if (res?.error) {
+    if (!res || (res.error && res.error !== "CredentialsSignin")) {
+      setError("No se pudo iniciar sesión. Inténtalo de nuevo.");
+      return;
+    }
+    if (res.error) {
       setError("Credenciales inválidas o usuario inactivo.");
       return;
     }

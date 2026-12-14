@@ -1,3 +1,4 @@
+import { validVersion } from "./policy";
 import type { NextAuthConfig } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 
@@ -7,6 +8,12 @@ import Credentials from "next-auth/providers/credentials";
  * cargado dinámicamente dentro del callback authorize.
  */
 export const authConfig: NextAuthConfig = {
+  logger: {
+    error(error) {
+      // Nunca registrar el cuerpo del callback ni su causa interna.
+      console.error("Auth.js", error instanceof Error ? error.name : "AuthError");
+    },
+  },
   pages: {
     signIn: "/admin/login",
   },
@@ -49,13 +56,15 @@ export const authConfig: NextAuthConfig = {
     },
     jwt({ token, user }) {
       if (user) {
+        token.sessionVersion = user.sessionVersion;
         token.id = user.id;
         token.rol = user.rol;
       }
-      return token;
+      return validVersion(token.sessionVersion) && typeof token.id === "string" && token.id.trim() ? token : null;
     },
     session({ session, token }) {
       if (session.user) {
+        session.user.sessionVersion = token.sessionVersion;
         session.user.id = token.id as string;
         session.user.rol = token.rol as string;
       }
