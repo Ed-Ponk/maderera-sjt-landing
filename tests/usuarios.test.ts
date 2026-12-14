@@ -278,6 +278,24 @@ describe("Server Actions y SQLite sintética", () => {
     return createHash("sha256").update(JSON.stringify({ rows, files, invalidations })).digest("hex");
   }
 
+  it("detiene cargas antes de leer el cuerpo y sin efectos sobre recursos o caché", async () => {
+    const { POST } = await import("../src/app/api/uploads/route");
+    sessionId = "editor";
+    const before = await snapshot();
+    const request = new Request("http://localhost/api/uploads?target=productos", { method: "POST" });
+    let reads = 0;
+    request.formData = async () => { reads++; return new FormData(); };
+    for (let i = 0; i < 20; i++) assert.equal((await POST(request)).status, 400);
+    assert.equal((await POST(request)).status, 429);
+    assert.equal(reads, 20);
+    sessionId = undefined;
+    for (let i = 0; i < 39; i++) assert.equal((await POST(request)).status, 401);
+    assert.equal((await POST(request)).status, 429);
+    assert.equal(reads, 20);
+    assert.equal(await snapshot(), before);
+    sessionId = "editor";
+  });
+
   it("rechaza acciones directas sin cambiar tablas, imágenes ni caché y conserva los permisos legítimos", async () => {
     const social = await import("../src/admin/redes/actions");
     const content = await import("../src/admin/content/actions");

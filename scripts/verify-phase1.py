@@ -71,7 +71,7 @@ def initialize(app, root, env):
 def users(app, root, env):
     initialize(app, root, env)
     run(["node", "--import", "tsx",
-         "--test", "--test-isolation=none", "tests/usuarios.test.ts", "tests/commercial.test.ts"], app, env)
+         "--test", "--test-isolation=none", "tests/usuarios.test.ts", "tests/commercial.test.ts", "tests/abuse.test.ts"], app, env)
 
 
 def copy_sources(app):
@@ -84,8 +84,8 @@ def copy_sources(app):
               "tests/usuarios.test.ts", "tests/fixtures.mjs", "scripts/verify-phase1.py"]
     # Incluye fuentes nuevas durante la validación previa al commit.
     files = sorted(set(files + [
-        "src/admin/auth/policy.ts", "src/admin/usuarios/write.ts",
-        "tests/cart-browser.mjs", "tests/admin-e2e.mjs", "tests/commercial.test.ts", "src/cotizacion/components/CartAction.tsx",
+        "src/admin/auth/client-ip.ts", "src/admin/auth/policy.ts", "src/admin/usuarios/write.ts",
+        "tests/proxy-http.mjs", "tests/cart-browser.mjs", "tests/admin-e2e.mjs", "tests/commercial.test.ts", "src/cotizacion/components/CartAction.tsx",
         "src/shared/components/Commercial.tsx", "src/shared/lib/commercial.ts", "src/shared/lib/directory.ts",
     ]))
     for name in files:
@@ -191,6 +191,7 @@ def run_admin_e2e(app, port, env):
     run(["node", "--import", "tsx", "tests/delete-contact-check.mjs"], app, env)
     print("ADMIN_E2E_DB_OK")
     print("ADMIN_E2E_PASS", flush=True)
+    return admin_env
 
 
 def http_tests(app, port, env):
@@ -282,7 +283,7 @@ def http_tests(app, port, env):
         observe_changes(port, env)
         if os.environ.get("SJT_CHROMIUM"):
             run(["node", "tests/cart-browser.mjs", os.environ["SJT_CHROMIUM"]], app, env)
-            run_admin_e2e(app, port, env)
+            return run_admin_e2e(app, port, env)
         else:
             print("Chromium OMITIDO (SJT_CHROMIUM ausente)")
     finally:
@@ -393,7 +394,10 @@ def smoke(root, env, flag):
                AUTH_URL=origin, NEXT_PUBLIC_SITE_URL=origin, AUTH_TRUST_HOST="true",
                ADMIN_HOST="admin.example.invalid")
     run(["yarn", "build"], app, env)
-    http_tests(app, port, env)
+    admin_env = http_tests(app, port, env)
+    if admin_env and flag == "true":
+        subprocess.run(["node", "tests/proxy-http.mjs"], cwd=app, check=True, timeout=90,
+                       env={**admin_env, "SJT_CLIENT_IP_MODE": "single-proxy"})
 
 
 if __name__ == "__main__":

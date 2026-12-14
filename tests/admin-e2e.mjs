@@ -392,7 +392,7 @@ try {
     await setNative("input[type=email]", email);
     await setNative("input[autocomplete=current-password]", oldKey);
     await clickSel('button[type="submit"]');
-    await waitFor('document.body.innerText.includes("Credenciales inválidas")', "old password rejected");
+    await waitFor('document.body.innerText.includes("No se pudo iniciar sesión. Verifica tus datos o vuelve a intentarlo más tarde.")', "old password rejected");
     await login(email, newKey);
     assert.equal((await session()).user.sessionVersion, 2);
     console.log("REAUTHENTICATION_OK");
@@ -506,6 +506,49 @@ try {
     }
     assert.equal(snapshot(), before);
     console.log("SELLER_DENIED_NO_EFFECTS_OK");
+    // Una carga anterior del vendedor y dieciocho formularios sin archivo.
+    await goto("/admin/productos/nuevo");
+    const baseline = snapshot();
+    assert.equal(await evaluate(`(async () => {
+      for (let i=0; i<18; i++) {
+        const res=await fetch("/api/uploads?target=productos",{method:"POST",body:new FormData()});
+        if(res.status!==400) return res.status;
+      }
+      return 0;
+    })()`), 0);
+    assert.equal(snapshot(), baseline);
+    await evaluate(`(async () => {
+      const real=window.fetch;
+      window.batch=[];
+      window.fetch=async (...args)=>{
+        const res=await real(...args);
+        if(String(args[0]).startsWith("/api/uploads")) window.batch.push(res.status);
+        return res;
+      };
+      const input=document.querySelector("form input[type=file]");
+      const dt=new DataTransfer();
+      const png=await new Promise(resolve=>document.createElement("canvas").toBlob(resolve));
+      for(let i=0;i<4;i++) dt.items.add(new File([png],i+".png",{type:"image/png"}));
+      input.files=dt.files;
+      input.dispatchEvent(new Event("change",{bubbles:true}));
+    })()`);
+    await waitFor('document.body.innerText.includes("Espera al menos") && Array.from(document.querySelectorAll("button")).some(b=>!b.disabled && b.textContent.includes("Subir imágenes"))', "upload batch stopped");
+    const batch=await evaluate("window.batch");
+    assert.ok(batch.length===2 || batch.length===3);
+    assert.deepEqual(batch,[...Array(batch.length-1).fill(200),429]);
+    assert.equal(await evaluate(`document.querySelectorAll('button[aria-label="Quitar imagen"]').length`),batch.length-1);
+    const completed=snapshot();
+    await deniedUpload("productos",429);
+    const retry=await evaluate(`(async()=>{
+      const res=await fetch("/api/uploads?target=productos",{method:"POST",headers:{"X-SJT-Client-IP":"192.0.2.1","X-Forwarded-For":"192.0.2.2"}});
+      return [res.status,res.headers.get("cache-control"),Number(res.headers.get("retry-after"))];
+    })()`);
+    assert.equal(retry[0],429);
+    assert.equal(retry[1],"no-store");
+    assert.ok(Number.isInteger(retry[2]) && retry[2]>=1 && retry[2]<=60);
+    assert.equal(snapshot(),completed);
+    console.log("UPLOAD_RATE_LIMIT_OK UPLOAD_LIMIT_NO_EFFECTS_OK BATCH_STOP_OK");
+    await goto("/admin/productos");
     await logout(seller);
     await login(seller, sellerPassword);
     for (const sql of ["UPDATE usuarios SET activo=0 WHERE email=?", "DELETE FROM usuarios WHERE email=?"]) {
@@ -516,6 +559,25 @@ try {
       await waitFor('location.pathname === "/admin/login" && location.search === "?expired=1"', "invalid identity");
     }
     console.log("INACTIVE_DELETED_DENIED_OK");
+    const unchanged = snapshot();
+    await goto("/admin/login?expired=1");
+    for (let i=0; i<5; i++) {
+      const result=await evaluate(`(async()=>{
+        const {csrfToken}=await (await fetch("/api/auth/csrf")).json();
+        const res=await fetch("/api/auth/callback/credentials",{
+          method:"POST",headers:{"X-Auth-Return-Redirect":"1","X-SJT-Client-IP":"192.0.2.${i+1}","X-Forwarded-For":"192.0.2.${i+1}"},
+          body:new URLSearchParams({csrfToken,email:" ADMIN@EXAMPLE.INVALID ",password:crypto.randomUUID()})});
+        return new URL((await res.json()).url).searchParams.get("error");
+      })()`);
+      assert.equal(result,"CredentialsSignin");
+    }
+    await setNative("input[type=email]", adminEmail);
+    await setNative("input[autocomplete=current-password]", adminPassword);
+    await clickSel('button[type="submit"]');
+    await waitFor('document.body.innerText.includes("No se pudo iniciar sesión. Verifica tus datos o vuelve a intentarlo más tarde.")',"limited login");
+    assert.notEqual((await session())?.user?.email, adminEmail);
+    assert.equal(snapshot(),unchanged);
+    console.log("LOGIN_RATE_LIMIT_OK UNTRUSTED_IP_HEADERS_OK");
   } finally {
     db.close();
   }
