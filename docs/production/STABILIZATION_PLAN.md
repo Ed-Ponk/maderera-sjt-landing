@@ -248,6 +248,29 @@ El 13 de diciembre de 2026 se verificaron los 20 criterios del bloque en Linux x
 | 19 | Sin nuevos P0/P1 detectados | PASS | Sin avisos nuevos ni regresiones observadas en el alcance probado |
 | 20 | Sin cambios empresariales o productivos | PASS | Entornos temporales sintéticos. Sin despliegue |
 
-### Fase 4.1.1 — Seguridad de la cadena de suministro y herramientas de desarrollo
+## Fase 4.1.1 · Seguridad de la cadena de suministro y herramientas de desarrollo
 
-Propuesta pendiente de autorización. Siguen abiertos los once avisos de desarrollo (uno crítico, seis altos y cuatro moderados). Revisar las cadenas y condiciones documentadas en el [inventario](SECURITY_DEPENDENCIES.md) antes de habilitar Windows o CI/CD externo. La evaluación de la migración mayor de Next.js sigue pendiente para antes del fin del soporte de seguridad de la rama 15, el 31 de enero de 2027. Ninguna de estas intervenciones se ha iniciado.
+Fase 4.1.1 cerrada técnicamente en el alcance autorizado de Linux x64 bajo WSL2. La aceptación de los tres avisos abiertos es temporal y exige reevaluación antes del lanzamiento. Los [resultados y condiciones de aceptación](SECURITY_DEPENDENCIES.md) mantienen F4-REV-015 mitigado con seguimiento periódico abierto. Permanecen un aviso alto de effect y dos moderados de minimatch, sin uso de los patrones afectados identificado en el flujo local. Requieren revisión independiente de consumidores antes de cambiar las versiones. No se ha certificado Windows nativo, CI/CD externo ni producción. Se mantiene la evaluación pendiente de la migración mayor de Next.js. Fase 4 en progreso. Producción NO-GO.
+
+| ID | Criterio 4.1.1 | Estado | Evidencia |
+|---|---|---|---|
+| 1 | Base y limpieza | PASS | 7a6c34b7f8da570876ac8bd52e22444b18017ce1, sin cambios iniciales |
+| 2 | Referencias protegidas | PASS | Cinco referencias intactas |
+| 3 | Once avisos contrastados | PASS | GitHub Advisory Database y npm |
+| 4 | Cadenas de dependencia | PASS | C1 a C6 con rangos de los consumidores |
+| 5 | Aplicabilidad | PASS | Etapas y plataformas separadas por cadena |
+| 6 | Actualizaciones compatibles | PASS | Cinco sustituciones transitivas en cuatro familias |
+| 7 | Sin cambios mayores | PASS | Se mantienen ramas y dependencias directas |
+| 8 | Resoluciones compatibles | PASS | Sin nuevas resoluciones ni cambios en package.json |
+| 9 | Integridades y registros | PASS | Cinco descargas npm con SHA-512 comprobado |
+| 10 | Reproducción congelada | PASS | Mismas 408 combinaciones desde registros y offline |
+| 11 | Producción sin nuevas coincidencias | PASS | 0 antes y después, 68 combinaciones idénticas |
+| 12 | Tratamiento de desarrollo | PASS | Ocho corregidos y tres con condiciones de aceptación y seguimiento |
+| 13 | TypeScript | PASS | Sin errores |
+| 14 | ESLint | PASS | Sin errores, siete advertencias previas |
+| 15 | Pruebas anteriores | PASS | 29/29 sin modificar pruebas |
+| 16 | Prisma y Fase 0 | PASS | Generación, migraciones, aislamiento y recuperación |
+| 17 | Builds y smoke | PASS | Tres builds y 30 respuestas HTTP |
+| 18 | Chromium y E2E | PASS | Tres ejecuciones completas, dos estados del cotizador |
+| 19 | Windows y CI/CD | PASS | Revisión estática y límites registrados. Ejecución Linux en WSL2 |
+| 20 | Documentación y restricciones | PASS | Cuatro documentos, sin cambios funcionales ni despliegue |

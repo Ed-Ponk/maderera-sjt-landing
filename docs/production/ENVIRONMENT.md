@@ -155,3 +155,12 @@ python3 scripts/verify-phase1.py --smoke --quotations true
 ```
 
 Exigir 29 pruebas aprobadas, SHARP_UPLOAD_PUBLIC_OK, LOGOUT_PROTECTED_OK y ADMIN_E2E_PASS en cada recorrido. Chromium OMITIDO invalida la verificación. El estado true se limita al ensayo sintético. Conservar QUOTATIONS_ENABLED=false y BACKUP_RETENTION=disabled fuera de las pruebas aisladas.
+
+## Fase 4.1.1 · Verificación de herramientas
+
+Usar un checkout aislado sin configuración ni datos reales. Entorno comprobado en Linux x64 bajo WSL2 con Node 24.2.0, Yarn Classic 1.22.22 y Chromium 159.0.8154.6. Queda pendiente un ensayo independiente en Linux nativo. No se certificaron Windows nativo ni CI/CD externo. Revisar la dependencia directa @esbuild/linux-x64 antes de certificar Windows. Las versiones de producción y los comandos de regresión de Fase 4.1 se conservan.
+
+1. Crear un directorio temporal privado con HOME propio y una ruta YARN_CACHE_FOLDER inexistente. Copiar únicamente package.json y yarn.lock a un subdirectorio nuevo. Registrar sus SHA-256 y configurar CHECKPOINT_DISABLE=1, PRISMA_SKIP_POSTINSTALL_GENERATE=1 y NEXT_TELEMETRY_DISABLED=1.
+2. Allí ejecutar `yarn install --frozen-lockfile --non-interactive --registry https://registry.npmjs.org`. Respetar las URL congeladas de registry.npmjs.org y registry.yarnpkg.com. Confirmar que las huellas de los manifiestos permanecen iguales.
+3. Desde el checkout aislado ejecutar `yarn install --frozen-lockfile --offline --non-interactive` reutilizando esa caché. Comparar los manifiestos instalados, incluidos módulos anidados. El modo offline de Yarn no certifica independencia de la caché de motores Prisma ni desconexión de scripts de terceros. Generar el cliente con DATABASE_URL temporal.
+4. Aplicar la [revisión del inventario](SECURITY_DEPENDENCIES.md) al grafo completo, a la instalación y a los grupos de producción y desarrollo exclusivo por separado. Comparar por GHSA único. Ejecutar los nueve comandos del bloque anterior configurando SJT_CHROMIUM. Mantener el cotizador desactivado fuera del smoke sintético y BACKUP_RETENTION=disabled.

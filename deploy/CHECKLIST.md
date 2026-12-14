@@ -29,10 +29,12 @@ El proveedor debe confirmar cada punto por escrito o mediante evidencia del plan
 - [ ] Ensayar la [migración](../docs/production/MIGRATIONS.md) en copia autorizada y validar la [incorporación comercial](../docs/production/COMMERCIAL_DATA.md).
 - [ ] Revisar los [riesgos residuales](../docs/production/STABILIZATION_PLAN.md). Mantener QUOTATIONS_ENABLED=false y BACKUP_RETENTION=disabled.
 
-## Fase 4.1 · Pendientes antes de distribuir
+## Fases 4.1 y 4.1.1 · Pendientes antes de distribuir
 
 - [ ] Repetir la [revisión de dependencias](../docs/production/SECURITY_DEPENDENCIES.md) con el lockfile candidato y comparar avisos de producción y desarrollo.
-- [ ] Revisar los once avisos de herramientas, plataforma de CI y aislamiento de trabajos externos antes de habilitar publicación. Comprobar Sharp, SWC y motores de Prisma en destino.
+- [ ] Asignar responsable de los tres avisos abiertos de effect y minimatch. Mantener seguimiento periódico y documentar la reevaluación de cada aviso antes del lanzamiento y ante los cambios indicados en el [inventario](../docs/production/SECURITY_DEPENDENCIES.md).
+- [ ] Validar Windows nativo por separado si se incorpora. Verificar plataforma, límites de recursos y aislamiento de CI/CD. Excluir credenciales de publicación de trabajos con entradas externas y verificar el artefacto antes de distribuirlo.
+- [ ] Comprobar Sharp, SWC y motores de Prisma en destino.
 - [ ] Evaluar y autorizar por separado la migración mayor antes del fin del soporte de seguridad de Next 15 el 31 de enero de 2027. Mantener producción NO-GO.
 
 ## Controles de Fases 6 y 7

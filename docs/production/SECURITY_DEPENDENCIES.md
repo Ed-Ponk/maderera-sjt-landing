@@ -64,7 +64,7 @@ Se consultaron los [avisos de React](https://react.dev/blog/2025/12/11/denial-of
 4. Consultar únicamente identificadores y versiones públicos. Con un JSON de nombres asociados a listas de versiones, ejecutar `curl -fsS -H 'Content-Type: application/json' --data-binary @inventario.json https://registry.npmjs.org/-/npm/v1/security/advisories/bulk`. Si falla el servicio, dejar la revisión pendiente. No enviar archivos de configuración, rutas privadas ni credenciales.
 5. Revisar avisos del proveedor y GitHub, fechas, rangos, aplicabilidad y soporte. Repetir con el lockfile final antes de cada publicación y al recibir avisos nuevos. Conservar las regresiones de [entorno](ENVIRONMENT.md). No aplicar correcciones automáticas.
 
-## Resultado de la actualización autorizada
+## Fase 4.1 · Resultado de la actualización autorizada
 
 El 13 de diciembre de 2026 se repitió la consulta previa sobre la base y sobre las cinco versiones elegidas. Se mantuvieron los mismos 24 avisos de partida, nueve de Next, sin coincidencias en la selección. Tras instalar se repitió la consulta tanto con el lockfile completo como con los manifiestos efectivamente instalados. Los dos inventarios finales devolvieron los mismos once identificadores de desarrollo, rangos y severidades. Los rangos separados de brace-expansion se cuentan una vez por GHSA.
 
@@ -104,7 +104,7 @@ La instalación congelada desde registros y la instalación congelada offline de
 8c623b0f25da76fd5a0f7f0086b34e1ae3eaf061c7b8eac379a88fe419dc9749  yarn.lock
 ```
 
-### Riesgos residuales de herramientas
+### Riesgos residuales de herramientas al cierre de Fase 4.1
 
 Las cadenas son representativas del lockfile final. Se mantienen los once avisos. El riesgo residual distingue las condiciones locales del impacto potencial en CI. No se localizó definición de CI versionada que acredite un entorno externo. El flujo probado usa Linux x64, proyectos y patrones controlados, pruebas sintéticas y ninguna publicación automática.
 
@@ -119,7 +119,7 @@ Las cadenas son representativas del lockfile final. Se mantienen los once avisos
 
 El código y la configuración procedentes de contribuciones externas deben compilarse en trabajos aislados sin credenciales de publicación. Revisar estas seis cadenas antes de autorizar CI con entradas no confiables o distribución en otra plataforma. No se demostró un riesgo alto aplicable a la integridad de la construcción Linux evaluada. No se actualizó ninguna de esas seis familias.
 
-## Regresiones y estado del bloque
+## Regresiones y estado de Fase 4.1
 
 El 13 de diciembre de 2026 se ejecutaron git diff --check, TypeScript sin emisión ni caché incremental, yarn lint, yarn test, test-migrations.py, test-environment.py, test-admin-e2e.py y verify-phase1.py --smoke con cada valor de --quotations. Todos terminaron con salida cero. No se cambió código de aplicación ni configuración de sesiones, permisos, límites o esquema.
 
@@ -129,3 +129,91 @@ El 13 de diciembre de 2026 se ejecutaron git diff --check, TypeScript sin emisi�
 - **Advertencias.** Se mantienen siete de ESLint, las advertencias de jose sobre streams en Edge, el aviso de configuración de Prisma 6 y el de Type Stripping de Node. Chromium mostró diagnósticos nativos de D-Bus sin impedir los recorridos. La incompatibilidad previa de Sharp ya no aparece al instalar.
 
 **F4-REV-001** queda resuelto en el alcance de los avisos comprobados sobre la versión instalada. **F4-REV-015** cuenta con inventario y procedimiento reproducible de revisión manual. Permanecen abiertos el seguimiento periódico, los once avisos de herramientas y la futura decisión sobre Next 16. Véase la [matriz del bloque](STABILIZATION_PLAN.md). Producción NO-GO.
+
+## Fase 4.1.1 · Herramientas de desarrollo
+
+Consulta del 13 de diciembre de 2026 (Lima). Base `7a6c34b7f8da570876ac8bd52e22444b18017ce1`. Los apartados de Fase 4.1 conservan la evidencia histórica. En este bloque se modificaron cinco versiones de cuatro familias transitivas. F4-REV-015 sigue mitigado con seguimiento abierto. Producción NO-GO.
+
+### Avisos contrastados y tratamiento
+
+Cada enlace remite a GitHub Advisory Database. Se contrastó con el servicio de npm descrito arriba. La severidad es la publicada. Las referencias C1 a C6 remiten a las cadenas y condiciones evaluadas a continuación. Los dos rangos de brace-expansion se cuentan una sola vez por identificador.
+
+| Aviso | Severidad | Consumidor | Rango afectado en las líneas presentes | Primer parche por línea | Resultado y condición de exposición |
+|---|---|---|---|---|---|
+| [GHSA-6j4f-fj2g-mc7p](https://github.com/advisories/GHSA-6j4f-fj2g-mc7p) | Alta | C1 | <1.1.19 y ≥4.0.0 <5.0.10 | 1.1.19 y 5.0.10 | Corregido. Patrones externos con grupos separados por comas podían agotar la pila. |
+| [GHSA-qhr7-859c-m2p7](https://github.com/advisories/GHSA-qhr7-859c-m2p7) | Alta | C1 | <1.1.20 y ≥4.0.0 <5.0.11 | 1.1.20 y 5.0.11 | Corregido. Anidación externa podía agotar la pila. |
+| [GHSA-q2hr-2g5m-vwhr](https://github.com/advisories/GHSA-q2hr-2g5m-vwhr) | Moderada | C1 | <1.1.21 y ≥4.0.0 <5.0.12 | 1.1.21 y 5.0.12 | Corregido. Expansión de patrones externos con coste cuadrático. |
+| [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) | Crítica | C2 | ≥7.0.0 <7.1.0 | 7.1.0 | Corregido. Invocación de lotes Windows con argumentos externos. |
+| [GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh) | Alta | C2 | ≥7.0.4 <7.1.0 | 7.1.0 | Corregido. Interpretación de argumentos externos en Windows. |
+| [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f) | Alta | C2 | ≥7.0.0 <7.1.1 | 7.1.1 | Corregido. Comando compuesto controlado por terceros en Windows. |
+| [GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw) | Alta | C3 | ≤3.22.0 | 3.22.1 | Abierto. Se necesita validación de texto externo mediante Schema.TemplateLiteral afectado. |
+| [GHSA-2883-xcg3-v3hh](https://github.com/advisories/GHSA-2883-xcg3-v3hh) | Alta | C4 | ≥4.0.0 <4.3.2 | 4.3.2 | Corregido. YAML de terceros con operaciones de combinación de alto coste. |
+| [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) | Moderada | C5 | ≥7.0.0 <11.0.1 | 11.0.1 | Abierto. Patrones externos que amplifican el trabajo de análisis. |
+| [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4) | Moderada | C5 | ≥7.4.0 ≤11.0.7 | 11.0.8 | Abierto. Texto externo convertido en patrón con escape() y usado para seleccionar archivos. |
+| [GHSA-rj75-hqrm-r3gf](https://github.com/advisories/GHSA-rj75-hqrm-r3gf) | Moderada | C6 | <6.1.5 | 6.1.5 | Corregido. Selectores CSS externos con coste cuadrático. |
+
+### Cadenas completas y compatibilidad
+
+Las flechas indican dependencia del paquete a la izquierda. Los rangos entre paréntesis son los declarados por el consumidor.
+
+- **C1 · brace-expansion.** minimatch 3.1.5 → brace-expansion (^1.1.7) 1.1.18 → 1.1.21. Llegan a minimatch (^3.1.5) ESLint 9.39.5 directamente y sus dependencias @eslint/config-array 0.21.2 y @eslint/eslintrc 3.3.6. También eslint-config-next 15.5.29 → eslint-plugin-import 2.32.0, eslint-plugin-jsx-a11y 6.10.2 o eslint-plugin-react 7.37.5 → minimatch (^3.1.2). La cadena C5 conduce a minimatch 10.2.6 → brace-expansion (^5.0.8) 5.0.9 → 5.0.12. Ambas líneas quedan corregidas.
+- **C2 · cross-spawn.** ESLint 9.39.5 → cross-spawn (^7.0.6) 7.0.6 → 7.1.1.
+- **C3 · effect.** Prisma CLI 6.19.3 → @prisma/config (6.19.3 exacta) → effect (3.21.0 exacta). Sin cambio. El [registro de @prisma/config](https://registry.npmjs.org/@prisma%2fconfig) no ofrecía otra versión estable 6.x posterior. No forzar 3.22.1. Solicitar autorización independiente para evaluar el cliente, la CLI y su configuración cuando exista una línea compatible que incluya el parche.
+- **C4 · js-yaml.** ESLint 9.39.5 → @eslint/eslintrc (^3.3.6) 3.3.6 → js-yaml (^4.3.0) 4.3.1 → 4.3.2.
+- **C5 · minimatch.** eslint-config-next 15.5.29 permite las ramas 5 a 8 de @typescript-eslint/parser y @typescript-eslint/eslint-plugin. Ambos están en 8.67.0. El parser llega directamente a typescript-estree. El plugin llega por utils, por type-utils y por type-utils → utils. Todos esos paquetes de @typescript-eslint usan versiones internas exactas 8.67.0. @typescript-eslint/typescript-estree → minimatch (^10.2.2) 10.2.6. Es la última 10.x estable consultada. La copia 3.1.5 está fuera de los dos rangos. El [registro del consumidor](https://registry.npmjs.org/@typescript-eslint%2ftypescript-estree) muestra ^11.0.1 en 8.73.0 a 8.75.0. Solicitar autorización para evaluar una actualización coordinada de la familia 8.x y minimatch 11.0.8 o posterior corregido, verificando peers, runtime y avisos antes de instalar. No se aplicó.
+- **C6 · postcss-selector-parser.** Tailwind CSS 3.4.19 lo requiere directamente (^6.1.2) y mediante postcss-nested (^6.2.0) 6.2.0 → postcss-selector-parser (^6.1.1). Ambas rutas pasan de 6.1.4 a 6.1.5.
+
+### Aplicabilidad por etapa y plataforma
+
+Para C1 a C6 se revisaron los manifiestos instalados. Ninguno de los seis paquetes con avisos incorpora hooks preinstall, install o postinstall en las versiones finales revisadas. La instalación de otras herramientas puede invocar generación de Prisma. En el ensayo se separó esa generación. Las operaciones descritas para Linux aplican también al proceso Linux en WSL2. Salvo C2, los avisos no precisan Windows y deben considerarse en ambas plataformas.
+
+| Cadena | Instalación, pruebas y lint | Build y CI/CD | Efecto y condición de aceptación |
+|---|---|---|---|
+| C1 | ESLint y sus plugins procesan patrones. Las pruebas unitarias no aceptan patrones externos. | El lint del build o de CI puede recibir configuración de una contribución. | Riesgo de interrupción del análisis. Ambas versiones verificadas con expansión normal. |
+| C2 | ESLint usa cross-spawn en diagnóstico e inspección de configuración. El script de lint ejecuta eslint sin esos modos. No se identificó uso directo en los runners. | En Windows una herramienta que delegase comandos o argumentos externos podría alterar el trabajo y el artefacto. Los tres avisos corresponden a la ejecución Windows. | Parche instalado. WSL2 con Node Linux verificado. Mantener ejecutables fijos, argumentos separados y trabajos sin credenciales para entradas externas. |
+| C3 | La CLI consume configuración al generar y migrar en las pruebas. No se encontró TemplateLiteral en el código distribuido de @prisma/config ni entrada de terceros en esa configuración. | La generación previa al build puede bloquear el trabajo si llega a usarse la API afectada con entradas externas. | Severidad alta, exposición local baja bajo configuración revisada. Riesgo de disponibilidad, sin alteración directa de artefactos identificada. Conservar configuración controlada y revisar antes de aceptar esquemas externos. |
+| C4 | ESLint usa FlatCompat y configuración JS. El riesgo requiere cargar YAML externo. Sin carga directa observada en las pruebas. | Puede interrumpir lint o build de una contribución que incorpore YAML. | Disponibilidad. Versión corregida, comprobada con YAML sintético. |
+| C5 | En typescript-estree se identificó minimatch en allowDefaultProject. La configuración ESLint efectiva revisada para middleware no habilita projectService. Sin uso de minimatch.escape identificado en ese consumidor ni en las pruebas. | Una contribución que controle los patrones podría afectar la duración o cobertura del lint. | Exposición local baja. No confiar en estos patrones para seleccionar artefactos, secretos o archivos autorizados. Revisar configuración de terceros y exigir controles independientes de los archivos a distribuir. |
+| C6 | Sin procesamiento directo de CSS en la instalación o las pruebas unitarias. | Tailwind y postcss-nested procesan CSS del proyecto en builds y smoke. CSS de terceros puede consumir CPU. | Disponibilidad. Se comprobó la generación de una regla de utilidad y la compilación completa con la versión corregida. |
+
+Se ejecutó Node Linux x64 bajo WSL2. El escenario específico de C2 no se extrapola a procesos Windows iniciados mediante interoperabilidad. No se ejecutó Windows nativo. Para una prueba posterior autorizada, usar un agente Windows aislado sin secretos, confirmar platform win32 y compatibilidad de los binarios fijados para Linux, incluida la dependencia directa @esbuild/linux-x64. No ignorar restricciones de plataforma. Intentar instalación congelada, comprobar el árbol y ejecutar un proceso Node local sin shell con argumentos de prueba de espacios y Unicode. Comparar los argumentos recibidos y ejecutar lint y build con datos sintéticos solo si las dependencias son compatibles.
+
+No se encontró una canalización de CI/CD versionada. El Compose de desarrollo no acredita publicación. Antes de distribuir, separar compilación de publicación, usar trabajos desechables sin credenciales para código externo, revisar configuración de Prisma y lint, limitar duración y recursos, exigir éxito de pruebas y verificar la procedencia y el resumen del artefacto. No se certificó CI/CD externo. Reabrir la evaluación si cambia la plataforma, el origen de configuraciones o el uso de las API afectadas.
+
+### Evidencia local del 13 de diciembre de 2026
+
+| Inventario | Críticos | Altos | Moderados | Bajos | Total inicial → final |
+|---|---:|---:|---:|---:|---:|
+| Lockfile completo | 1 → 0 | 6 → 1 | 4 → 2 | 0 → 0 | 11 → 3 |
+| Instalación física | 1 → 0 | 6 → 1 | 4 → 2 | 0 → 0 | 11 → 3 |
+| Alcanzable desde producción | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 | 0 → 0 |
+| Solo desarrollo | 1 → 0 | 6 → 1 | 4 → 2 | 0 → 0 | 11 → 3 |
+
+Se compararon identificadores únicos en cuatro consultas a npm antes y cuatro después. No sumar las filas porque los inventarios se solapan. Ocho corregidos, tres persistentes, cero nuevos. Ninguna otra versión instalada conserva los ocho avisos tratados. El resultado refleja coincidencias conocidas a la fecha, sin garantía sobre avisos futuros o bibliotecas incorporadas en otros paquetes.
+
+- Se conservaron las 488 combinaciones del lockfile (68 de producción idénticas y 420 solo de desarrollo), los 27 paquetes directos y todas las resoluciones. Solo se sustituyeron cinco versiones, cinco URL del registro npm y cinco integridades. No se añadieron ni eliminaron nombres, dependencias auxiliares, peers, opcionales o scripts de instalación. Se contrastaron los cinco SHA-512 con los tarballs de la caché nueva, el registro y yarn.lock. Se conservaron las dos ramas necesarias de brace-expansion y minimatch.
+- Instalación congelada desde registros autorizados y posterior offline sin advertencias. Coinciden las 408 combinaciones físicas y 414 ubicaciones de esta plataforma. La caché de motores Prisma se gestiona por separado. Ver [procedimiento de entorno](ENVIRONMENT.md). Sharp 0.35.5 con libvips 8.18.7, SWC y Prisma 6.19.3 funcionaron durante las regresiones. La línea base de producción de Fase 4.1 permanece intacta.
+- TypeScript sin errores, ESLint con cero errores y siete advertencias anteriores, 29/29 pruebas. Prisma Client generado. Migraciones de base nueva y representativa, recuperación, aislamiento, imágenes y respaldos de Fase 0 satisfactorios.
+- Tres builds Next 15.5.29 y 30 respuestas HTTP verificadas. Chromium 159.0.8154.6 ejecutado en los tres recorridos (false, false y true solo sintético). En cada uno se comprobaron navegación, sesión, carga pública de WebP tras subir con ADMIN, contactos, caché, protección de borrado, persistencia y logout. Sin omisión, excepciones JavaScript ni errores de hidratación observados.
+- Comprobaciones puntuales sin cambios de pruebas versionadas: argumentos separados de un proceso Node sin shell en Linux, expansión en ambas ramas, lectura YAML sintética, configuración ESLint efectiva y generación de CSS Tailwind. El sandbox denegó inicialmente la creación del proceso hijo con EPERM. Se repitió con permiso y se verificó la salida.
+
+Huellas SHA-256 finales del candidato
+
+```text
+754babcc2645470ee72aa92d3ee26f885ec0a4056a4d7c34b3a2361f2fa2bf17  package.json
+9a315b5be00beb7f1fc0019f9eff1c5f936f7d3ffa82ca0b325265415cf56f4e  yarn.lock
+```
+
+La evaluación local conserva como condición el uso de configuración revisada y las restricciones descritas en C3 y C5. Mantener la revisión periódica y la comprobación previa a cada publicación. Rige el fin de soporte de seguridad de Next 15 del 31 de enero de 2027. La migración mayor requiere autorización independiente.
+
+### Aceptación temporal de los tres avisos residuales
+
+El cierre técnico de Fase 4.1.1 acepta temporalmente estos avisos abiertos bajo las condiciones de C3 y C5. La aceptación se limita al flujo evaluado en Linux x64 bajo WSL2. No autoriza producción ni se extiende a otros entornos. **Responsable de seguimiento de los tres avisos pendiente de asignación.** Antes del lanzamiento, asignar responsable, repetir las cuatro consultas, revisar los consumidores y dejar constancia de la decisión para cada aviso.
+
+| Aviso abierto | Condición de mitigación | Reevaluar de inmediato si cambia |
+|---|---|---|
+| GHSA-7589-6fvf-x4pw · alta | Mantener effect 3.21.0 por el contrato exacto de @prisma/config. Exposición local baja mientras se revisen las configuraciones de Prisma y no se procesen entradas externas mediante Schema.TemplateLiteral. | Uso de esa API, origen de esquemas o disponibilidad de una versión compatible del consumidor que permita el parche. |
+| GHSA-g3hv-75wg-m249 · moderada | Mantener minimatch 10.2.6 con patrones revisados y límites de recursos en trabajos externos. | Habilitación de projectService o allowDefaultProject, patrones de terceros o cambios del consumidor. |
+| GHSA-c859-jr93-m5j4 · moderada | No usar minimatch.escape para decidir qué archivos se autorizan o publican. Verificar el inventario del artefacto de forma independiente. | Uso de escape(), selección de archivos, entradas externas o cambios del consumidor. |
+
+Reevaluar también ante nuevos avisos, cambios de plataforma o incorporación de CI/CD. Mantener la propuesta de actualización coordinada de @typescript-eslint 8.x indicada en C5. Ningún cambio de consumidor queda autorizado por esta aceptación.
