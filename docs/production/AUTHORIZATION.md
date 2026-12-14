@@ -125,3 +125,9 @@ Las comprobaciones dinámicas se limitan a Linux x64 bajo WSL2 y Chromium. F4-RE
 ## Vigencia a partir de Fase 4.3
 
 Este documento registra la validación de 4.2. [Autenticación](AUTHENTICATION.md) añade a todas las entradas protegidas la coincidencia de sessionVersion. La comprobación del último ADMIN pasa del auxiliar histórico ensureNotLastActiveAdmin al escritor transaccional de usuarios. Una sesión anterior a una baja no recupera permisos al reactivar. La matriz ADMIN y VENDEDOR no cambia.
+
+## Imágenes en Fase 4.5
+
+La matriz de roles permanece igual: ADMIN puede enviar a `productos`, `sedes` y `contenido`; VENDEDOR solo a `productos`. [La recepción](../../src/app/api/uploads/route.ts) consume los límites global y de IP antes de la identidad, comprueba sesión, rol y destino, y solo después aplica el presupuesto de usuario y lee el cuerpo. El [acceso público](../../src/app/uploads/[...path]/route.ts) a `/uploads` no es una autorización de escritura: entrega archivos regulares con nombre generado, sin deducir permisos del carácter aleatorio de la URL.
+
+Las acciones de productos, sedes y contenido validan las referencias nuevas o incrementadas con `acceptsImage` contra su destino. Los valores históricos, estáticos y externos se conservan solo para renderizar. Las referencias compartidas se protegen dentro de la transacción y no se eliminan físicamente. `displayImage` no concede permisos de escritura. Véase [seguridad de imágenes](IMAGE_SECURITY.md).

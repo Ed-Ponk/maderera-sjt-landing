@@ -108,4 +108,6 @@ F4-REV-006 queda mitigado en la aplicación de instancia única con validación 
 
 El ensayo ampliado con cotizador activo comprobó SHARED_COMPILED_STATE_OK y SHARED_LOG_BUDGET_OK en el servidor compilado. Un evento de upload y 29 de login agotaron las 30 emisiones detalladas comunes. AUTHENTICATED_UPLOAD_HTTP_RECOVERY_OK comprobó un 429 por usuario, avanzó el reloj del hijo y repitió la carga con la misma cookie. Verificó la entrega pública WebP de la imagen sintética de ocho píxeles de ancho.
 
+Fase 4.5 conserva este motor y sus presupuestos sin cambios. La recepción de imágenes consume global e IP antes de la sesión, añade el presupuesto de usuario después de autorizar destino y solo después lee el cuerpo, transforma y publica. Las dos plazas de Sharp no sustituyen ni amplían las cuatro plazas de verificación. Los diecinueve marcadores de esta fase y los siete ensayos de Auth.js se conservan; véase [seguridad de imágenes](IMAGE_SECURITY.md).
+
 Huella conjunta de las 14 rutas cambiadas o nuevas sin Markdown, incluida .env.example, y package.json y yarn.lock. Ordenar las 16 rutas relativas por nombre, concatenar por cada una el SHA-256 hexadecimal en minúsculas de sus bytes, un espacio, su ruta y LF. El SHA-256 de ese texto UTF-8 es `9e15f27d6dfd0ec6a898e9d4c38fab0a2afa957be27ee915a0d3132cd2fb5e11`.

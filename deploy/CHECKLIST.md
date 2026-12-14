@@ -66,3 +66,11 @@ El proveedor debe confirmar cada punto por escrito o mediante evidencia del plan
 - [ ] Mantener SJT_CLIENT_IP_MODE=off hasta acreditar el [contrato de proxy](../docs/production/ABUSE_PROTECTION.md) en todos los dominios. Verificar puertos, redes, IPv4 e IPv6 y acceso directo al origen bloqueado desde Internet.
 - [ ] Resolver la dirección en el proxy de confianza. Sobrescribir siempre X-SJT-Client-IP con un literal único, eliminar los valores del cliente y comprobar solicitudes duplicadas y ausentes antes de activar single-proxy.
 - [ ] Confirmar un proceso y un contexto compartido, verificar reinicios y calibrar los seis presupuestos y cuatro plazas de bcrypt en el VPS. Comprobar límites de cuerpos, rotación y privacidad de logs del proxy. Revalidar en Fase 7. Producción NO-GO.
+
+## Imágenes de Fase 4.5
+
+- [ ] Repetir la [matriz de imágenes](../docs/production/IMAGE_SECURITY.md) en el destino real: Instalación con caché vacía, cuerpo de 6 MiB y archivo de 5 MiB antes y después del proxy, formatos y animaciones, 6000 px y 24.000.000 px.
+- [ ] Calibrar memoria, CPU, dos plazas Sharp y plazos de 30 y 10 segundos en el VPS. Confirmar que no hay cola, publicación tardía ni resultados de una imagen interrumpida.
+- [ ] Verificar `IMAGES_ROOT` y staging hermanos en volumen persistente, directorios `0700`, archivos `0600`, enlaces exclusivos, entrega por descriptor y limpieza solo del temporal propio.
+- [ ] Ensayar respaldo y restauración con integridad de SQLite, claves foráneas, cinco referencias compartidas, SHA-256 y handler HTTP real. Exigir ventana sin escrituras; `requireIdle()` no sustituye la coordinación.
+- [ ] Confirmar que las imágenes publicadas antes de asociarse y los nombres aleatorios no se tratan como autorización. Revisar exposición de URL, logs y caché inmutable en Fase 7.

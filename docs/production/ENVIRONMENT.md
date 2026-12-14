@@ -172,3 +172,9 @@ Fase 4.3 no introduce variables nuevas. Las credenciales iniciales deben cumplir
 ## Identidad de red en Fase 4.4
 
 `SJT_CLIENT_IP_MODE=off` es el valor predeterminado para desarrollo, ensayos y producción. Ignora todas las cabeceras de IP sin desactivar los límites globales e individuales. Solo el ensayo aislado del [contrato de proxy](ABUSE_PROTECTION.md) activa `single-proxy`. No activarlo en el VPS antes de validar la frontera de Fase 6. Valores vacíos o desconocidos producen error explícito al inicializar la protección. El modo queda fijo por contexto. No hay variables de ajuste de los seis presupuestos. AUTH_TRUST_HOST y ADMIN_HOST no acreditan la IP.
+
+## Almacenamiento de imágenes en Fase 4.5
+
+No hay variables nuevas. Los destinos admitidos son `productos`, `sedes` y `contenido`, dentro de `IMAGES_ROOT`. El directorio de staging es el hermano `<IMAGES_ROOT>.pending`; debe quedar fuera de la base, los respaldos y `public`. Directorios `0700`, archivos `0600` y un único enlace. El archivo se escribe completo en `.part`, se sincroniza y se publica por `link` exclusivo sin sobrescritura. El inventario exige base en reposo, sin `-wal`, `-shm` ni `-journal`, y una ventana sin escrituras. Véase [seguridad de imágenes](IMAGE_SECURITY.md).
+
+La entrega pública ocurre en `/uploads/<destino>/<archivo>` por un descriptor validado, con WebP, `Content-Length`, `nosniff` y caché inmutable. La URL puede existir antes de asociarse; el nombre aleatorio no autoriza. No se modifica `DATABASE_URL`, `IMAGES_ROOT`, `BACKUP_DIR`, `BACKUP_HMAC_KEY` ni la retención. En Fase 6 se deben comprobar el volumen persistente, el sistema de archivos, la casuística de interrupciones y la calibración física de los dos plazas de Sharp.
