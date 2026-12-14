@@ -1,3 +1,4 @@
+import { displayImage } from "@/admin/lib/image-reference";
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import { BranchLink as Link } from "@/shared/components/Commercial";
@@ -54,7 +55,7 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
       siteName: "Maderera San Judas Tadeo",
       locale: "es_PE",
       type: "website",
-      images: producto.imagenUrl ? [{ url: toAbsoluteUrl(producto.imagenUrl), alt: producto.nombre }] : [],
+      images: displayImage(producto.imagenUrl, "productos") ? [{ url: toAbsoluteUrl(displayImage(producto.imagenUrl, "productos")), alt: producto.nombre }] : [],
     },
   };
 }
@@ -93,7 +94,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     nombre: p.nombre,
     slug: p.slug,
     descripcion: p.descripcion,
-    imagenUrl: p.imagenUrl,
+    imagenUrl: displayImage(p.imagenUrl, "productos"),
     tipoProducto: p.tipoProducto,
     destacado: p.destacado,
     tipoMadera: p.tipoMadera,
@@ -118,7 +119,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     "@type": "Product",
     name: producto.nombre,
     description: producto.descripcion,
-    image: producto.imagenUrl ? [toAbsoluteUrl(producto.imagenUrl)] : undefined,
+    image: displayImage(producto.imagenUrl, "productos") ? [toAbsoluteUrl(displayImage(producto.imagenUrl, "productos"))] : undefined,
     brand: { "@type": "Brand", name: "Maderera San Judas Tadeo" },
     category: producto.categoria.nombre,
     url: productAbsUrl,
@@ -162,8 +163,8 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
             <span className="absolute top-4 right-4 z-10 bg-secondary text-on-secondary font-sans font-bold uppercase text-sm tracking-wide px-3 py-1.5 shadow-plate">
               Ficha Técnica
             </span>
-            {producto.imagenUrl ? <Image
-              src={producto.imagenUrl}
+            {displayImage(producto.imagenUrl, "productos") ? <Image
+              src={displayImage(producto.imagenUrl, "productos")}
               alt={producto.nombre}
               fill
               sizes="(max-width: 1024px) 100vw, 50vw"

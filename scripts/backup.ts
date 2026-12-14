@@ -142,6 +142,13 @@ function verify(ctx: Context, dir: string, id: string, beforeMarker = false) {
   return snapshot;
 }
 
+function requireIdle(images: string) {
+  const staging = images + ".pending";
+  checkLocal(staging, true, true);
+  ensure(!lstatSync(staging, { throwIfNoEntry: false }) || !readdirSync(staging).length,
+    "publicación de imágenes pendiente");
+}
+
 function publish(ctx: Context, source: string, images: string) {
   const id = randomUUID();
   const dir = ctx.root + "/.pending-" + id;
@@ -152,6 +159,7 @@ function publish(ctx: Context, source: string, images: string) {
   ensure(sqlite(db, "PRAGMA integrity_check;") === "ok", "SQLite inconsistente");
   const snapshot: Snapshot = { version: 2, id, environment: ctx.mode, created: Date.now(),
     inode: identity(dir, true), entries: inventory(dir, images) };
+  requireIdle(images);
   const raw = Buffer.from(JSON.stringify(snapshot));
   writeFileSync(dir + "/" + MANIFEST, raw, privateFile);
   verify(ctx, dir, id, true);
@@ -247,6 +255,7 @@ function backup() {
   const ctx = { root: backups, mode, days: Number(days), key: Buffer.from(secret, "hex") };
   ensure(lstatSync(database).size > 0 && sqlite(database, "PRAGMA quick_check;") === "ok",
     "origen SQLite inválido");
+  requireIdle(images);
   if (args.length) return;
   const lock = ctx.root + "/.sjt-lock";
   try {

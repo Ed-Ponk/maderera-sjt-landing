@@ -1,5 +1,6 @@
 "use client";
 
+import { displayImage } from "@/admin/lib/image-reference";
 import { useRef, useState } from "react";
 import { ImagePlus, X, ArrowUp, ArrowDown } from "lucide-react";
 
@@ -26,12 +27,15 @@ export function ImageUploader({ images, onChange, target = "productos" }: ImageU
       const res = await fetch(`/api/uploads?target=${target}`, {
         method: "POST",
         body: form,
-      });
+      }).catch(() => null);
+      if (!res) {
+        setError("Carga interrumpida. Comprueba la conexión antes de reintentar.");
+        break;
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error ?? "No se pudo subir la imagen");
-        if (res.status === 429) break;
-        continue;
+        break;
       }
       uploaded.push(data.url);
     }
@@ -79,7 +83,7 @@ export function ImageUploader({ images, onChange, target = "productos" }: ImageU
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={url}
+                src={displayImage(url, target) || undefined}
                 alt=""
                 className="w-14 h-14 object-cover border border-outline-variant"
               />

@@ -49,7 +49,7 @@ export async function createSede(
   }
 
   const data = parsed.data;
-  if (data.imagenes.some(url => !acceptsImage(url, "sedes"))) {
+  for (const url of data.imagenes) if (!await acceptsImage(url, "sedes")) {
     return { ok: false, message: "Imagen de sede inválida" };
   }
   if (data.contactoId && !await prisma.contacto.findUnique({ where: { id: data.contactoId }, select: { id: true } })) {
@@ -112,10 +112,19 @@ export async function updateSede(
 
   const urls = existing.imagenes.length ? existing.imagenes.map(i => i.url)
     : existing.imagenUrl ? [existing.imagenUrl] : [];
-  if (data.imagenes.some(url => !urls.includes(url) && !acceptsImage(url, "sedes"))) {
-    return { ok: false, message: "Imagen de sede inválida" };
-  }
   const changed = JSON.stringify(urls) !== JSON.stringify(data.imagenes);
+  const previousCount = new Map<string, number>();
+  for (const url of urls) previousCount.set(url, (previousCount.get(url) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  const accepted = new Map<string, boolean>();
+  for (const url of data.imagenes) {
+    const next = (seen.get(url) ?? 0) + 1;
+    seen.set(url, next);
+    if (next <= (previousCount.get(url) ?? 0)) continue;
+    if (previousCount.has(url)) return { ok: false, message: "Imagen de sede inválida" };
+    if (!accepted.has(url)) accepted.set(url, await acceptsImage(url, "sedes"));
+    if (!accepted.get(url)) return { ok: false, message: "Imagen de sede inválida" };
+  }
   await prisma.sede.update({
     where: { id },
     data: {

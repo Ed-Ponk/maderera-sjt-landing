@@ -3,10 +3,12 @@ import { getCurrentUser } from "@/admin/auth/current-user";
 import { protection } from "@/admin/auth/rate-limit";
 import {
   IMAGE_TARGETS,
-  MAX_UPLOAD_BYTES,
-  processAndSaveImage,
+  publishImage,
   type ImageTarget,
 } from "@/admin/lib/images";
+
+import { ImageError, readImage } from "@/admin/lib/image-input";
+import { transformImage, withImageSlot } from "@/admin/lib/image-processing";
 
 export const runtime = "nodejs";
 
@@ -30,7 +32,7 @@ export async function POST(request: Request) {
 
   const url = new URL(request.url);
   const target = url.searchParams.get("target") as ImageTarget | null;
-  if (!target || !IMAGE_TARGETS.includes(target)) {
+  if (url.searchParams.getAll("target").length !== 1 || !target || !IMAGE_TARGETS.includes(target)) {
     return NextResponse.json({ error: "Destino de imágenes inválido" }, { status: 400 });
   }
 
@@ -44,21 +46,19 @@ export async function POST(request: Request) {
   const userWait = limits.uploadUser(user.id);
   if (userWait) return limited(userWait);
 
-  const form = await request.formData().catch(() => null);
-  const file = form?.get("file");
-  if (!(file instanceof File)) {
-    return NextResponse.json({ error: "Falta el archivo" }, { status: 400 });
-  }
-  if (file.size > MAX_UPLOAD_BYTES) {
-    return NextResponse.json({ error: "El archivo supera el máximo de 5 MB" }, { status: 413 });
-  }
-
-  const buffer = Buffer.from(await file.arrayBuffer());
-
   try {
-    const url = await processAndSaveImage(buffer, target);
-    return NextResponse.json({ url });
-  } catch {
-    return NextResponse.json({ error: "No se pudo procesar la imagen" }, { status: 400 });
+    return await withImageSlot(async () => {
+      const { buffer, mime } = await readImage(request);
+      const webp = await transformImage(buffer, mime, target === "productos", request.signal);
+      const url = await publishImage(webp, target, request.signal);
+      return NextResponse.json({ url });
+    });
+  } catch (cause) {
+    const error = cause instanceof ImageError ? cause : new ImageError("storage");
+    limits.event(error.status >= 500 ? "image_failure" : "image_rejected", `image.${error.reason}`);
+    return NextResponse.json({ error: error.message }, {
+      status: error.status,
+      headers: { "Cache-Control": "no-store", ...(error.status === 503 ? { "Retry-After": "3" } : {}) },
+    });
   }
 }

@@ -1,3 +1,4 @@
+import { displayImage } from "@/admin/lib/image-reference";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { prisma } from "@/shared/lib/prisma";
@@ -64,7 +65,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       locale: "es_PE",
       type: "website",
       images: primerProducto
-        ? [{ url: toAbsoluteUrl(primerProducto.imagenUrl), alt: categoria.nombre }]
+        ? [{ url: toAbsoluteUrl(displayImage(primerProducto.imagenUrl, "productos")), alt: categoria.nombre }]
         : undefined,
     },
   };
@@ -133,7 +134,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
     nombre: p.nombre,
     slug: p.slug,
     descripcion: p.descripcion,
-    imagenUrl: p.imagenUrl,
+    imagenUrl: displayImage(p.imagenUrl, "productos"),
     tipoProducto: p.tipoProducto,
     destacado: p.destacado,
     tipoMadera: p.tipoMadera,

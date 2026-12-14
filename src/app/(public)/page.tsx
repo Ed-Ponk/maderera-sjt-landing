@@ -1,3 +1,4 @@
+import { displayImage } from "@/admin/lib/image-reference";
 import { categories, inventorySelect } from "@/shared/lib/directory";
 import { BranchLink } from "@/shared/components/Commercial";
 import Link from "next/link";
@@ -104,7 +105,7 @@ export default async function HomePage() {
     nombre: p.nombre,
     slug: p.slug,
     descripcion: p.descripcion,
-    imagenUrl: p.imagenUrl,
+    imagenUrl: displayImage(p.imagenUrl, "productos"),
     tipoProducto: p.tipoProducto,
     destacado: p.destacado,
     tipoMadera: p.tipoMadera,
@@ -311,7 +312,7 @@ export default async function HomePage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {sedes.map((s) => {
             const operativa = !s.esProximamente;
-            const img = s.imagenes[0]?.url ?? s.imagenUrl;
+            const img = displayImage(s.imagenes[0]?.url ?? s.imagenUrl, "sedes");
             return (
             <div
               key={s.id}

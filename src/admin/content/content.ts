@@ -1,3 +1,4 @@
+import { displayImage } from "@/admin/lib/image-reference";
 import { prisma } from "@/shared/lib/prisma";
 
 export interface ContentImageKey {
@@ -52,5 +53,5 @@ export async function getContentImages(): Promise<Record<string, string>> {
   const rows = await prisma.siteContent.findMany({
     where: { key: { in: keys } },
   });
-  return Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  return Object.fromEntries(rows.filter(r => displayImage(r.value, "contenido")).map((r) => [r.key, r.value]));
 }

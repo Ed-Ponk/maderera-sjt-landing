@@ -1,3 +1,4 @@
+import { displayImage } from "@/admin/lib/image-reference";
 import { requirePanelAccess } from "@/admin/auth/current-user";
 import Link from "next/link";
 import { Plus, Pencil } from "lucide-react";
@@ -65,10 +66,9 @@ export default async function AdminSedesPage({
                 <tr key={s.id} className="border-b border-outline-variant last:border-b-0">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      {s.imagenUrl ? (
+                      {displayImage(s.imagenUrl, "sedes") ? (
                         <img
-                          src={s.imagenUrl}
+                          src={displayImage(s.imagenUrl, "sedes")}
                           alt=""
                           className="w-12 h-12 object-cover border border-outline-variant"
                         />

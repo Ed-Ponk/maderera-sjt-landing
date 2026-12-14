@@ -1,3 +1,4 @@
+import { displayImage } from "@/admin/lib/image-reference";
 import { requirePanelAccess } from "@/admin/auth/current-user";
 import { prisma } from "@/shared/lib/prisma";
 import { CONTENT_IMAGE_KEYS } from "@/admin/content/content";
@@ -16,7 +17,7 @@ export default async function AdminContenidoPage() {
 
   const entries = CONTENT_IMAGE_KEYS.map((c) => ({
     ...c,
-    current: stored.get(c.key) ?? c.fallback,
+    current: displayImage(stored.get(c.key), "contenido") || c.fallback,
     customized: stored.has(c.key),
   }));
 

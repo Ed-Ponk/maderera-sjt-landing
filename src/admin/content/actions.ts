@@ -29,7 +29,7 @@ export async function updateSiteContent(
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   }
 
-  if (!acceptsImage(parsed.data.value, "contenido")) return { ok: false, message: "Imagen inválida" };
+  if (!await acceptsImage(parsed.data.value, "contenido")) return { ok: false, message: "Imagen inválida" };
 
   await prisma.siteContent.upsert({
     where: { key: parsed.data.key },

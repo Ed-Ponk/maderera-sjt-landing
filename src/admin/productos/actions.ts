@@ -49,11 +49,22 @@ async function saveProduct(input: ProductoFormValues, id?: string): Promise<Prod
   if (!parsed.success) return { ok: false, fieldErrors: flattenErrors(parsed.error) };
   const data = parsed.data;
   const error = await prisma.$transaction(async tx => {
-    const existing = id === undefined ? null : await tx.producto.findUnique({ where: { id }, include: { imagenes: true } });
+    const existing = id === undefined ? null : await tx.producto.findUnique({ where: { id }, include: { imagenes: { orderBy: { orden: "asc" } } } });
     if (id !== undefined && !existing) return "Producto no encontrado";
-    const previous = new Set([existing?.imagenUrl, ...(existing?.imagenes.map(i => i.url) ?? [])]);
-    if (data.imagenes.some(url => !previous.has(url) && !acceptsImage(url, "productos"))) {
-      return "Imagen de producto inválida";
+    const previous = existing?.imagenes.length ? existing.imagenes.map(i => i.url)
+      : existing?.imagenUrl ? [existing.imagenUrl] : [];
+    const changed = JSON.stringify(previous) !== JSON.stringify(data.imagenes);
+    const previousCount = new Map<string, number>();
+    for (const url of previous) previousCount.set(url, (previousCount.get(url) ?? 0) + 1);
+    const seen = new Map<string, number>();
+    const accepted = new Map<string, boolean>();
+    for (const url of data.imagenes) {
+      const next = (seen.get(url) ?? 0) + 1;
+      seen.set(url, next);
+      if (next <= (previousCount.get(url) ?? 0)) continue;
+      if (previousCount.has(url)) return "Imagen de producto inválida";
+      if (!accepted.has(url)) accepted.set(url, await acceptsImage(url, "productos"));
+      if (!accepted.get(url)) return "Imagen de producto inválida";
     }
     if (!await tx.categoria.findUnique({ where: { id: data.categoriaId } })) return "Categoría inexistente";
     const ids = Object.keys(data.estadosPorSede);
@@ -65,7 +76,7 @@ async function saveProduct(input: ProductoFormValues, id?: string): Promise<Prod
     const fields = { ...buildProductData(data), slug, imagenUrl: data.imagenes[0] ?? "" };
     const create = data.imagenes.map((url, orden) => ({ url, orden }));
     const product = existing
-      ? await tx.producto.update({ where: { id }, data: { ...fields, imagenes: { deleteMany: {}, create } } })
+      ? await tx.producto.update({ where: { id }, data: { ...fields, imagenUrl: changed ? fields.imagenUrl : undefined, imagenes: !changed ? undefined : { deleteMany: {}, create } } })
       : await tx.producto.create({ data: { ...fields, imagenes: { create } } });
     for (const [sedeId, estado] of Object.entries(data.estadosPorSede)) {
       const key = { productoId: product.id, sedeId };

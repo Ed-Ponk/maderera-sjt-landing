@@ -1,3 +1,4 @@
+import { displayImage } from "@/admin/lib/image-reference";
 import { DirectContact } from "@/shared/components/Commercial";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -35,7 +36,7 @@ export async function generateMetadata({ params }: SedePageProps): Promise<Metad
   }
 
   const cover =
-    sede.imagenes[0]?.url ?? sede.imagenUrl ?? null;
+    displayImage(sede.imagenes[0]?.url ?? sede.imagenUrl ?? null, "sedes");
 
   return {
     title: `Sede ${sede.nombre}${sede.esProximamente ? " (Próximamente)" : ""} | Maderera San Judas Tadeo`,
@@ -71,7 +72,7 @@ export default async function SedeDetailPage({ params }: SedePageProps) {
   });
 
   const cover =
-    sede.imagenes[0]?.url ?? sede.imagenUrl ?? null;
+    displayImage(sede.imagenes[0]?.url ?? sede.imagenUrl ?? null, "sedes");
 
   const plates = [
     {
