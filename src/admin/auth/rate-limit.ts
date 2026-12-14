@@ -17,8 +17,10 @@ type Entry = { times: number[]; pending: number };
 type Limit = { scope: Scope; capacity: boolean; wait: number };
 type HeaderSource = Pick<Headers, "get">;
 type EventName = "abuse_limit_reached" | "abuse_capacity_reached" | "proxy_identity_invalid" |
-  "abuse_config_invalid" | "credentials_rejected";
-type EventScope = Scope | "login.concurrent" | "login" | "upload" | "configuration";
+  "abuse_config_invalid" | "credentials_rejected" | "image_rejected" | "image_failure";
+type EventScope = Scope | "login.concurrent" | "login" | "upload" | "configuration" |
+  "image.request" | "image.disconnected" | "image.reading" | "image.size" | "image.format" |
+  "image.invalid" | "image.geometry" | "image.processing" | "image.busy" | "image.storage" | "image.delivery";
 
 export function securityEvents(clock = () => performance.now(), emit = (line: string) => console.warn(line)) {
   const details: number[] = [];
@@ -130,6 +132,7 @@ export function createProtection(mode: ReturnType<typeof ipMode>, clock = () => 
   }
 
   return {
+    event,
     async login<T>(headers: HeaderSource, email: unknown, verify: () => Promise<T | null>) {
       const ip = clientIP(headers, mode);
       if (ip === undefined) {
