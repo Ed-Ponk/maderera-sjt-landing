@@ -143,3 +143,7 @@ Validación local del 13 y 14 de diciembre de 2026 en Linux x64 bajo WSL2, Chrom
 | 40 | Restricciones | Manifiestos sin cambios, bases sintéticas, sin despliegue | PASS |
 
 F4-REV-003, F4-REV-004 y F4-REV-007 resueltos en el alcance verificado. F4-REV-008 tratado solo en usuarios. La recuperación operativa del único ADMIN sigue siendo requisito previo al lanzamiento. Pendiente de revisión y autorización de commits. Producción NO-GO.
+
+## Admisión en Fase 4.4
+
+El proveedor Credentials reserva los presupuestos de [protección contra abuso](ABUSE_PROTECTION.md) y una plaza de verificación antes de consultar SQLite o comparar con bcrypt. Un rechazo no cambia usuarios ni sesiones. La página muestra el mismo mensaje para fallos de credenciales y limitaciones. Las diferencias temporales siguen siendo posibles. Se conservan la comparación ficticia, la segunda lectura persistente y los ADR-013 a ADR-015. Las operaciones de sesión, CSRF y logout no consumen el presupuesto de Credentials.

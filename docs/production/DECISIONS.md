@@ -67,3 +67,19 @@ Aprobado en Fase 4.3. bcryptjs con coste 12, mínimo de 15 puntos de código par
 ## ADR-015 — Integridad concurrente de usuarios
 
 Aprobado en Fase 4.3. Serializar las cuatro mutaciones de usuarios en SQLite. Revalidar dentro de la transacción al actor, su versión y la existencia de otro administrador activo cuando proceda. Incrementar una sola vez por mutación sensible. Abortar ante conflicto y reservar los efectos externos para después del compromiso. Ver [garantías y límites](AUTHENTICATION.md).
+
+## ADR-016 — Protección local contra abuso
+
+Aprobado para Fase 4.4. Ventanas deslizantes exactas en memoria y reloj monotónico. Un registro de servidor por contexto JavaScript. Reservas síncronas, claves derivadas con HMAC efímero, cardinalidad acotada y limpieza incremental sin expulsar entradas vigentes. El despliegue exige instancia única. Véase [protección contra abuso](ABUSE_PROTECTION.md).
+
+## ADR-017 — Presupuestos y concurrencia
+
+Aprobado para Fase 4.4. Login admite cinco fallos o verificaciones pendientes por identidad y veinte intentos por IP confiable en quince minutos, sesenta globales por minuto y cuatro verificaciones simultáneas sin cola. Solo se retira la reserva individual del éxito. Upload admite sesenta globales y treinta por IP por minuto antes de la sesión, veinte por usuario verificado por minuto antes de leer el archivo. Recalibrar en Fase 6.
+
+## ADR-018 — Confianza explícita en el proxy
+
+Aprobado para Fase 4.4. SJT_CLIENT_IP_MODE admite off por defecto o single-proxy exclusivamente bajo aislamiento de origen y sobrescritura de X-SJT-Client-IP. Ante incumplimiento, rechazar la operación protegida. La certificación operativa queda para Fase 6.
+
+## ADR-019 — Respuestas y observabilidad
+
+Aprobado para Fase 4.4. Login conserva el rechazo genérico de Credentials. Upload devuelve 429 con tiempo de espera y sin caché, o 503 si falta una IP confiable obligatoria. Eventos agregables sin identificadores ni credenciales, hasta treinta detalles y un resumen por minuto por contexto.

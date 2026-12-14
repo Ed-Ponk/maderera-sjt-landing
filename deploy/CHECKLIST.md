@@ -60,3 +60,9 @@ El proveedor debe confirmar cada punto por escrito o mediante evidencia del plan
 - [ ] Validar [0003_session_version](../docs/production/MIGRATIONS.md) sobre copia autorizada con respaldo probado, detener escritores antiguos y exigir nuevo login.
 - [ ] En Fase 6 diseñar, autorizar y ensayar la [recuperación del único ADMIN](../docs/production/AUTHENTICATION.md) sin depender de una sesión. En Fase 7 verificar el ensayo y exigir su aprobación antes del lanzamiento. Revisar credenciales históricas incompatibles sin solicitar contraseñas en texto plano.
 - [ ] Repetir revocación en dos contextos, protección concurrente del último administrador y comprobación de permisos tras restauración. No habilitar producción con estos controles pendientes.
+
+## Frontera de red y capacidad de Fase 6
+
+- [ ] Mantener SJT_CLIENT_IP_MODE=off hasta acreditar el [contrato de proxy](../docs/production/ABUSE_PROTECTION.md) en todos los dominios. Verificar puertos, redes, IPv4 e IPv6 y acceso directo al origen bloqueado desde Internet.
+- [ ] Resolver la dirección en el proxy de confianza. Sobrescribir siempre X-SJT-Client-IP con un literal único, eliminar los valores del cliente y comprobar solicitudes duplicadas y ausentes antes de activar single-proxy.
+- [ ] Confirmar un proceso y un contexto compartido, verificar reinicios y calibrar los seis presupuestos y cuatro plazas de bcrypt en el VPS. Comprobar límites de cuerpos, rotación y privacidad de logs del proxy. Revalidar en Fase 7. Producción NO-GO.

@@ -168,3 +168,7 @@ Usar un checkout aislado sin configuración ni datos reales. Entorno comprobado 
 ## Sesiones y recuperación administrativa
 
 Fase 4.3 no introduce variables nuevas. Las credenciales iniciales deben cumplir [ADR-014](DECISIONS.md). Antes del lanzamiento verificar el procedimiento de [recuperación del único ADMIN](AUTHENTICATION.md), además de la restauración de datos. Un respaldo antiguo puede recuperar versiones de sesión anteriores. Mantener el servicio aislado hasta resolver esa condición y comprobar la invalidación.
+
+## Identidad de red en Fase 4.4
+
+`SJT_CLIENT_IP_MODE=off` es el valor predeterminado para desarrollo, ensayos y producción. Ignora todas las cabeceras de IP sin desactivar los límites globales e individuales. Solo el ensayo aislado del [contrato de proxy](ABUSE_PROTECTION.md) activa `single-proxy`. No activarlo en el VPS antes de validar la frontera de Fase 6. Valores vacíos o desconocidos producen error explícito al inicializar la protección. El modo queda fijo por contexto. No hay variables de ajuste de los seis presupuestos. AUTH_TRUST_HOST y ADMIN_HOST no acreditan la IP.
