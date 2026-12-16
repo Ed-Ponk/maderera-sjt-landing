@@ -48,6 +48,7 @@ describe("Server Actions y SQLite sintética", () => {
   let failRevalidation = false;
   let version: unknown = 1;
   let sessionId: string | undefined;
+  let authFailure = false;
   let prisma: typeof import("../src/shared/lib/prisma").prisma;
   let contacts: typeof import("../src/admin/contactos/actions");
   let branches: typeof import("../src/admin/sedes/actions");
@@ -68,14 +69,14 @@ describe("Server Actions y SQLite sintética", () => {
     restore.push(() => { entry.exports = original; });
   }
 
-  let changedImage: string, hero: string;
+  let changedImage: string, hero: string, secondBranchImage: string, thirdBranchImage: string;
   before(async () => {
     assert.equal(process.env.SJT_ENV, "test");
     assert.equal(process.env.NODE_ENV, "test");
     // Las fronteras de Next se sustituyen antes de importar las acciones.
     // requireRole, la lectura de usuario activo, Prisma y bcrypt son reales.
     substitute("../src/admin/auth/auth", {
-      auth: async () => sessionId ? { user: { id: sessionId, sessionVersion: version, rol: "ADMIN" } } : null,
+      auth: async () => { if (authFailure) throw new Error("synthetic auth outage"); return sessionId ? { user: { id: sessionId, sessionVersion: version, rol: "ADMIN" } } : null; },
     });
     substitute("next/cache", { revalidatePath: () => { invalidations++; if (failRevalidation) throw new Error("fixture cache failure"); } });
     ({ prisma } = await import("../src/shared/lib/prisma"));
@@ -83,6 +84,8 @@ describe("Server Actions y SQLite sintética", () => {
     const sharp = (await import("sharp")).default;
     const webp = await sharp({create:{width:3,height:4,channels:3,background:"red"}}).webp().toBuffer();
     branch.imagenes[0] = await publishImage(webp, "sedes");
+    secondBranchImage = await publishImage(webp, "sedes");
+    thirdBranchImage = await publishImage(webp, "sedes");
     product.imagenes[0] = await publishImage(webp, "productos");
     changedImage = await publishImage(webp, "productos");
     hero = await publishImage(webp, "contenido");
@@ -389,6 +392,47 @@ describe("Server Actions y SQLite sintética", () => {
     assert.equal((await branches.updateSede(legacyBranch.id, { ...branch, imagenes: Array(51).fill(branch.imagenes[0]) })).ok, false);
     assert.equal(invalidations, invalidationsBeforeBranchRejectedIncrease);
     assert.equal((await branchRows()).length, 50);
+
+    const validReplacement = [...branchBefore.slice(0, 49).map((row) => row.url), secondBranchImage];
+    assert.equal((await branches.updateSede(legacyBranch.id, { ...branch, imagenes: validReplacement })).ok, true);
+    assert.deepEqual((await branchRows()).map((row) => row.url), validReplacement);
+    const beforeInvalidBranchRef = await prisma.sede.findUniqueOrThrow({ where: { id: legacyBranch.id }, include: { imagenes: true } });
+    const invalidationsBeforeInvalidBranchRef = invalidations;
+    assert.equal((await branches.updateSede(legacyBranch.id, { ...branch, imagenes: [...validReplacement.slice(0, 49), "/uploads/sedes/not-published.webp"] })).ok, false);
+    assert.deepEqual(await prisma.sede.findUniqueOrThrow({ where: { id: legacyBranch.id }, include: { imagenes: true } }), beforeInvalidBranchRef);
+    assert.equal(invalidations, invalidationsBeforeInvalidBranchRef);
+
+    const multiplicityBranch = await prisma.sede.create({ data: {
+      nombre: "Sede multiplicidad", slug: "sede-multiplicidad", direccion: "Dirección", telefono: "",
+      imagenes: { create: [
+        { url: branch.imagenes[0], orden: 0 }, { url: branch.imagenes[0], orden: 1 },
+        ...Array.from({ length: 49 }, (_, orden) => ({ url: secondBranchImage, orden: orden + 2 })),
+      ] },
+    } });
+    const multiplicityBefore = await prisma.sede.findUniqueOrThrow({ where: { id: multiplicityBranch.id }, include: { imagenes: { orderBy: { orden: "asc" } } } });
+    const invalidationsBeforeMultiplicity = invalidations;
+    const increasedMultiplicity = [branch.imagenes[0], branch.imagenes[0], branch.imagenes[0], ...Array(47).fill(secondBranchImage)];
+    assert.equal((await branches.updateSede(multiplicityBranch.id, { ...branch, imagenes: increasedMultiplicity })).ok, false);
+    assert.deepEqual(await prisma.sede.findUniqueOrThrow({ where: { id: multiplicityBranch.id }, include: { imagenes: { orderBy: { orden: "asc" } } } }), multiplicityBefore);
+    assert.equal(invalidations, invalidationsBeforeMultiplicity);
+
+    const rollbackBranch = await prisma.sede.create({ data: {
+      nombre: "Sede rollback", slug: "sede-rollback", direccion: "Dirección", telefono: "",
+      imagenes: { create: [{ url: branch.imagenes[0], orden: 0 }] },
+    } });
+    const rollbackBefore = await prisma.sede.findUniqueOrThrow({ where: { id: rollbackBranch.id }, include: { imagenes: { orderBy: { orden: "asc" } } } });
+    const thirdImagePath = process.env.IMAGES_ROOT + thirdBranchImage.slice(8);
+    const thirdImageBytes = readFileSync(thirdImagePath);
+    const invalidationsBeforeRollback = invalidations;
+    await prisma.$executeRawUnsafe(`CREATE TRIGGER reject_branch_gallery_insert BEFORE INSERT ON sede_imagenes WHEN NEW.sedeId='${rollbackBranch.id}' AND NEW.url='${thirdBranchImage}' BEGIN SELECT RAISE(ABORT,'synthetic branch gallery failure'); END`);
+    try {
+      assert.equal((await branches.updateSede(rollbackBranch.id, { ...branch, imagenes: [thirdBranchImage] })).ok, false);
+    } finally {
+      await prisma.$executeRawUnsafe("DROP TRIGGER reject_branch_gallery_insert");
+    }
+    assert.deepEqual(await prisma.sede.findUniqueOrThrow({ where: { id: rollbackBranch.id }, include: { imagenes: { orderBy: { orden: "asc" } } } }), rollbackBefore);
+    assert.equal(invalidations, invalidationsBeforeRollback);
+    assert.deepEqual(readFileSync(thirdImagePath), thirdImageBytes);
 
     const oldName = "N".repeat(201), oldAddress = "A".repeat(501);
     const textBranch = await prisma.sede.create({ data: {
@@ -703,11 +747,13 @@ describe("Server Actions y SQLite sintética", () => {
 
   it("deniega ante rol ausente, desconocido o error de consulta", async () => {
     sessionId = "editor";
+    const { getAuthState } = await import("../src/admin/auth/current-user");
     const { verifyCredentials } = await import("../src/admin/auth/verify-credentials");
     const before = await snapshot();
     for (const rol of ["", "OTRO"]) {
       await prisma.$executeRaw`UPDATE usuarios SET rol = ${rol} WHERE id = 'editor'`;
       try {
+        assert.equal((await getAuthState()).kind, "expired");
         await assert.rejects(products.createProducto(product), /NEXT_REDIRECT/);
         await assert.rejects(products.deleteProducto("missing"), /No autenticado/);
         assert.equal(await verifyCredentials({ email: "editor@example.invalid", password }), null);
@@ -715,14 +761,72 @@ describe("Server Actions y SQLite sintética", () => {
         await prisma.$executeRaw`UPDATE usuarios SET rol = 'ADMIN' WHERE id = 'editor'`;
       }
     }
+    const { IdentityUnavailable, requirePanelAccess } = await import("../src/admin/auth/current-user");
     await prisma.$executeRaw`ALTER TABLE usuarios RENAME TO usuarios_temporales`;
     try {
-      await assert.rejects(products.createProducto(product), /NEXT_REDIRECT/);
-      await assert.rejects(products.deleteProducto("missing"), /No autenticado/);
+      assert.deepEqual(await getAuthState(), { kind: "unavailable" });
+      await assert.rejects(requirePanelAccess(), (error) => error instanceof IdentityUnavailable && error.message === "El servicio de identidad no está disponible temporalmente.");
+      await assert.rejects(products.createProducto(product), IdentityUnavailable);
+      await assert.rejects(products.deleteProducto("missing"), IdentityUnavailable);
     } finally {
       await prisma.$executeRaw`ALTER TABLE usuarios_temporales RENAME TO usuarios`;
     }
+    assert.equal((await getAuthState()).kind, "authenticated");
     assert.equal(await snapshot(), before);
+  });
+
+  it("valida tipos de la fila SQLite y distingue identidades expiradas de una sesión anónima", async () => {
+    const { getAuthState } = await import("../src/admin/auth/current-user");
+    sessionId = "editor";
+    version = 1;
+
+    const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`SELECT id, sessionVersion, nombre, email,
+      CASE WHEN activo = 1 THEN 1 ELSE 0 END AS activo, CAST(rol AS TEXT) AS rol
+      FROM usuarios WHERE id = ${sessionId} LIMIT 1`;
+    assert.equal(Array.isArray(rows), true);
+    assert.equal(typeof rows[0].id, "string");
+    assert.equal(typeof rows[0].sessionVersion, "number");
+    assert.equal(typeof rows[0].activo, "bigint");
+    assert.equal(rows[0].activo, BigInt(1));
+    assert.equal(typeof rows[0].rol, "string");
+    assert.equal((await getAuthState()).kind, "authenticated");
+
+    sessionId = "baja";
+    assert.equal((await getAuthState()).kind, "expired");
+    sessionId = "missing";
+    assert.equal((await getAuthState()).kind, "expired");
+
+    sessionId = "editor";
+    version = 2;
+    assert.equal((await getAuthState()).kind, "expired");
+    version = 1;
+
+    await prisma.$executeRaw`UPDATE usuarios SET sessionVersion = 'malformed' WHERE id = 'editor'`;
+    try {
+      assert.equal((await getAuthState()).kind, "expired");
+    } finally {
+      await prisma.$executeRaw`UPDATE usuarios SET sessionVersion = 1 WHERE id = 'editor'`;
+    }
+
+    sessionId = undefined;
+    assert.deepEqual(await getAuthState(), { kind: "anonymous" });
+  });
+
+  it("distingue el fallo operativo de Auth.js y recupera identidad sin mutaciones", async () => {
+    const { IdentityUnavailable, getAuthState, getCurrentUser, requirePanelAccess } = await import("../src/admin/auth/current-user");
+    sessionId = "editor";
+    const before = await snapshot();
+    authFailure = true;
+    try {
+      assert.deepEqual(await getAuthState(), { kind: "unavailable" });
+      await assert.rejects(getCurrentUser(), IdentityUnavailable);
+      await assert.rejects(requirePanelAccess(), IdentityUnavailable);
+      await assert.rejects(products.createProducto(product), IdentityUnavailable);
+      await assert.rejects(products.deleteProducto("missing"), IdentityUnavailable);
+      assert.equal(await snapshot(), before);
+    } finally { authFailure = false; }
+    assert.equal((await getAuthState()).kind, "authenticated");
+    assert.ok(await getCurrentUser());
   });
 
   it("protege las 16 páginas privadas y los 10 modales incluso sin layout ni middleware", async () => {

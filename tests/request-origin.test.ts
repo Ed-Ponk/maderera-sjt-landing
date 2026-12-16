@@ -44,7 +44,8 @@ it("rechaza Origin antes de leer multipart o adquirir procesamiento", async () =
     entry.exports = exports;
     restore.push(() => { entry.exports = original; });
   };
-  substitute("../src/admin/auth/current-user", { getCurrentUser: async () => { calls.auth++; return null; } });
+  let authState: { kind: string } = { kind: "anonymous" };
+  substitute("../src/admin/auth/current-user", { getAuthState: async () => { calls.auth++; return authState; } });
   substitute("../src/admin/auth/rate-limit", { protection: () => ({
     upload: () => 0,
     uploadUser: () => { calls.userBudget++; return 0; },
@@ -96,6 +97,30 @@ it("rechaza Origin antes de leer multipart o adquirir procesamiento", async () =
     assert.deepEqual(calls, { auth: 0, userBudget: 0, slot: 0, formData: 0, arrayBuffer: 0, sharp: 0, publish: 0 });
     assert.deepEqual(readdirSync(process.env.IMAGES_ROOT!, { recursive: true }).sort(), beforeFiles);
     assert.equal(await prisma.usuario.count(), beforeUsers);
+
+    authState = { kind: "unavailable" };
+    const unavailableBody = new ReadableStream<Uint8Array>({ pull() { pulls++; } }, { highWaterMark: 0 });
+    const unavailableRequest = new Request("http://localhost:3000/api/uploads?target=productos", {
+      method: "POST",
+      headers: { origin: "http://localhost:3000", "content-type": "multipart/form-data; boundary=synthetic" },
+      body: unavailableBody,
+      duplex: "half",
+    } as RequestInit);
+    Object.defineProperties(unavailableRequest, {
+      formData: { value: async () => { calls.formData++; throw new Error("unexpected formData"); } },
+      arrayBuffer: { value: async () => { calls.arrayBuffer++; throw new Error("unexpected arrayBuffer"); } },
+    });
+    const unavailableFiles = readdirSync(process.env.IMAGES_ROOT!, { recursive: true }).sort();
+    const unavailableUsers = await prisma.usuario.count();
+    const unavailableResponse = await POST(unavailableRequest);
+    assert.equal(unavailableResponse.status, 503);
+    assert.equal(unavailableResponse.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await unavailableResponse.json(), { error: "Servicio temporalmente no disponible" });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(pulls, 0);
+    assert.deepEqual(calls, { auth: 1, userBudget: 0, slot: 0, formData: 0, arrayBuffer: 0, sharp: 0, publish: 0 });
+    assert.deepEqual(readdirSync(process.env.IMAGES_ROOT!, { recursive: true }).sort(), unavailableFiles);
+    assert.equal(await prisma.usuario.count(), unavailableUsers);
   } finally {
     for (const reset of restore.reverse()) reset();
   }
