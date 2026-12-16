@@ -112,7 +112,7 @@ Las respuestas de error conservan `Cache-Control: no-store`; los escenarios de o
 
 ## 19. Observabilidad
 
-Los eventos conservan categoría y alcance sin cuerpos, credenciales, correos, IP, rutas privadas ni claves derivadas. Se conservan los diecinueve marcadores de Fase 4.4: `SHARP_UPLOAD_PUBLIC_OK`, `LOGOUT_PROTECTED_OK`, `LOGIN_HTTP_IP_OK`, `LOGIN_HTTP_RECOVERY_OK`, `SHARED_COMPILED_STATE_OK`, `SHARED_LOG_BUDGET_OK`, `AUTHENTICATED_UPLOAD_HTTP_RECOVERY_OK`, `PROXY_CONTRACT_LOCAL_OK`, `UPLOAD_HTTP_RECOVERY_OK`, `LOGIN_PRE_BCRYPT_LIMIT_OK`, `LOGIN_RESERVATION_CONCURRENCY_OK`, `RATE_LIMIT_CAPACITY_OK`, `RATE_LIMIT_ISOLATION_OK`, `SECURITY_LOG_REDACTION_OK`, `BATCH_STOP_OK`, `UNTRUSTED_IP_HEADERS_OK`, `UPLOAD_LIMIT_NO_EFFECTS_OK`, `LOGIN_RATE_RECOVERY_OK` y `UPLOAD_RATE_RECOVERY_OK`. También se conservan los siete ensayos de Auth.js, con `AUTH_CORE_EPHEMERAL_SESSION_CASES_OK 7/7`.
+Los eventos conservan categoría y alcance sin cuerpos, credenciales, correos, IP, rutas privadas ni claves derivadas. La lista histórica de Fase 4.4 se reconcilió en la aceptación de Fase 4.6. Sus 19 marcadores exactos son: `SHARED_COMPILED_STATE_OK`, `SHARED_LOG_BUDGET_OK`, `LOGIN_PRE_BCRYPT_LIMIT_OK`, `LOGIN_RESERVATION_CONCURRENCY_OK`, `LOGIN_RATE_LIMIT_OK`, `LOGIN_RATE_RECOVERY_OK`, `LOGIN_HTTP_RECOVERY_OK`, `LOGIN_HTTP_IP_OK`, `UPLOAD_RATE_LIMIT_OK`, `UPLOAD_LIMIT_NO_EFFECTS_OK`, `BATCH_STOP_OK`, `UPLOAD_RATE_RECOVERY_OK`, `UPLOAD_HTTP_RECOVERY_OK`, `AUTHENTICATED_UPLOAD_HTTP_RECOVERY_OK`, `RATE_LIMIT_ISOLATION_OK`, `RATE_LIMIT_CAPACITY_OK`, `UNTRUSTED_IP_HEADERS_OK`, `PROXY_CONTRACT_LOCAL_OK` y `SECURITY_LOG_REDACTION_OK`. `SHARP_UPLOAD_PUBLIC_OK` y `LOGOUT_PROTECTED_OK` se preservan adicionalmente; no sustituyen los marcadores de login y upload. También se conservan los siete ensayos complementarios de Auth.js, con `AUTH_CORE_EPHEMERAL_SESSION_CASES_OK 7/7`.
 
 ## 20. Pruebas
 
@@ -204,3 +204,8 @@ La huella funcional definitiva cubre los 28 archivos del inventario técnico (26
 6. Calcular SHA-256 del conjunto.
 
 Huella oficial: `ba136218ae15851bebb5d2edc22572456a5e22ff367cae2c6a56e245866f279c`. La huella provisional anterior quedó invalidada por la restauración de `productoSede`, la entrega del handler y los diez escenarios.
+
+
+### Aceptación de Fase 4.6
+
+La verificación final sobre la huella funcional aceptada confirmó en ambos smokes que la optimización local funciona y que las referencias remotas son rechazadas antes de fetch. La descarga directa de referencias externas históricas conserva sus riesgos de privacidad y disponibilidad; los hosts empresariales históricos requieren certificación autorizada antes de producción. La huella aceptada es `276089c4dacc346c9052f840d2b476bdf112559c06b83c6e63cb34287e9c6a65`.
