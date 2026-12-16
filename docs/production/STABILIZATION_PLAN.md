@@ -463,3 +463,71 @@ Se mantienen los gates de infraestructura, proxy, TLS/HSTS, hosts/datos empresar
 #### Huella final tras corrección de formato autorizada
 
 Las pruebas dinámicas completas y ambos smokes se ejecutaron sobre la huella anterior `276089c4dacc346c9052f840d2b476bdf112559c06b83c6e63cb34287e9c6a65`. Después se eliminó únicamente un byte LF redundante al final de `src/admin/lib/action-observability.ts`: la salida JavaScript de TypeScript es idéntica, el prefijo restante coincide byte a byte y se repitieron `diff --check`, TypeScript, ESLint, `node --check` y `yarn test` con códigos 0 (73/73). La huella final pasa a `446555a994af808d369fbd81c2237a032c54b6951d82c36e2ff685ffa8f5c6ec`; las otras 51 rutas permanecen byte a byte idénticas. Por esta equivalencia no semántica, se reutiliza la evidencia de los dos smokes y CSP de la huella anterior, sin afirmar que se ejecutaron sobre la huella nueva.
+
+
+## Fase 4.7.1 — implementación localizada
+
+**F4-QA-001:** `scripts/process_supervisor.py` y `scripts/verify-phase1.py` supervisan grupos de hijos propios, con registro protegido frente a la carrera de SIGINT/SIGTERM durante `Popen`, limpieza idempotente TERM→espera→KILL, espera/recolección del líder y timeouts acotados. La suite sintética `tests/test_process_supervisor.py` cubre terminación normal, excepción, señales, timeout, escalamiento, descendiente tras salida del líder y proceso ajeno. SIGKILL del supervisor y terminación abrupta siguen fuera de garantía.
+
+**F1-REV-001 (P2):** `getAuthState()` diferencia indisponibilidad de identidad inválida/expirada. La indisponibilidad permanece fail-closed y no redirige como sesión expirada. `requireRole`/`requirePanelAccess` no autorizan; `POST /api/uploads` responde 503 genérico `no-store` antes del presupuesto de usuario, slot o lectura. No cambian sesiones ni `sessionVersion`.
+
+**F4-QA-002:** el informe anterior que afirmaba ausencia de prueba dinámica para sedes era incorrecto. La prueba existente acredita conservación exacta de una galería de 51, no `DELETE`/`INSERT`, reducción a 50, bytes y rechazo del aumento posterior. Se añadieron casos residuales de multiplicidad, referencia válida e inválida y rollback inducido con preservación de bytes y sin revalidación en rechazo.
+
+La suite de regresión integrada false/true y F47-HYD/F47-TRACE permanecen para Fase 4.7.2. Los resultados de esta etapa y sus límites se registran en la evidencia privada; no certifican infraestructura ni producción.
+
+## Fase 4.7.2 — regresión integrada y cierre de seguridad (2026-12-16)
+
+Esta sección actualiza los estados intermedios anteriores sin borrar sus intentos fallidos. La ejecución final está vinculada a la huella acumulada de Fase 4.7.1 `e8d00c7dbe31986bb3f5e9ae52365d46f1e13c1aa4910813065fc07ac2bb4d49` (54 rutas; Markdown excluido e incluyendo `package.json` y `yarn.lock`). En esa huella terminaron con código 0: `git diff --check`, whitespace/sintaxis Python, `node --check` del E2E, TypeScript, ESLint, supervisor, `yarn test` (73 principales + 2 HTTP Origin = 75 versionadas), migraciones, entorno/backup/restauración y ambos smokes. Las cuatro pruebas Python del supervisor son adicionales y se informan por separado (4/4). Siete casos complementarios Auth.js también se ejecutaron separadamente (7/7). Evidencia privada persistente: `/tmp/sjt-f472.uTgG40`; las ejecuciones previas fallidas, incluidos EPERM, señales, identidad y prerender, permanecen en los directorios de evidencia históricos sin reclasificarse.
+
+Smoke false y smoke true se ejecutaron con build de producción sintético, Chromium real, SQLite y almacenamiento sintéticos, caché offline, fuentes mockeadas, guard de red y supervisión de procesos. Ambos terminaron con código 0. En ambos constan `ADMIN_E2E_PASS`, `NEXT_FONT_SYNTHETIC_MOCK_OK`, `BUILD_NODE_NETWORK_GUARD_OK`, `IMAGE_LOCAL_OPTIMIZER_OK`, `IMAGE_REMOTE_REJECTED_BEFORE_FETCH_OK`, `CSP_NEGATIVE_CONTROLS_OK`, `SEDE_HYDRATION_SCENARIOS_A_F_OK` y `JSONLD_ADVERSARIAL_SAFE_OK`. Las siete directivas CSP permanecen respaldadas por la evidencia individual del runner; el resultado agregado CSP fue satisfactorio. El marcador `AUTH_CSRF_REJECTED_OK` apareció en smoke true, no en false: el escenario de Auth.js envía credenciales sin token CSRF válido y comprueba que no se establece cookie de sesión. Esto es distinto de los rechazos Origin de uploads y de las comprobaciones de Server Actions. No se copian marcadores históricos a los logs actuales.
+
+La comprobación integrada confirmó `/admin` como ruta dinámica, redirección anónima al login y recorrido autenticado de administrador (`ADMIN_E2E_PASS`). La diferenciación persistida `anonymous`/`expired`/`unavailable`/`authenticated` permaneció fail-closed; la corrección de la salida `bigint 1n` de la consulta parametrizada y el `unstable_rethrow` para señales de control de flujo de Next se conservaron. No hubo cambios funcionales durante esta etapa. Los casos de identidad están incluidos en las 75 pruebas versionadas y no se suman de nuevo. F4-QA-001 queda resuelto localmente para señales/terminaciones manejables cubiertas (incluyendo los cuatro casos sintéticos); SIGKILL del supervisor y terminaciones abruptas quedan fuera de garantía. F1-REV-001 queda **RESOLVED LOCAL** para los consumidores comprobados, sin fallback JWT ni acceso ante indisponibilidad. F4-QA-002 queda **RESOLVED LOCAL** para las variantes residuales de sede cubiertas en `tests/usuarios.test.ts`; la suite pasó sin cambiar la persistencia de imágenes.
+
+### Matriz de cierre F47
+
+| Criterio | Estado | Evidencia y límite |
+|---|---|---|
+| F47-RUN | PASS | `tests/test_process_supervisor.py` 4/4 y smokes false/true sin procesos propios pendientes; SIGKILL/terminación abrupta no son interceptables por el runner. |
+| F47-AUTH | PASS | Casos persistidos y suite 75/75; build dinámico, login anónimo y recorrido ADMIN; CSRF Auth.js rechazado en smoke true. Evidencia local, no certificación del proxy productivo. |
+| F47-IMG | PASS | Pruebas de referencias residuales incluidas en `yarn test`; suite 75/75; sin acceso a datos empresariales. |
+| F47-HYD | PASS | Recorridos A–I instrumentados en ambos smokes sin excepciones inesperadas, incluidos selección/persistencia de sede, historial, revalidación y JSON-LD normal/adversarial. El incidente histórico React #418 no se reproduce y **C26 sigue PARTIAL**; estos resultados no lo declaran corregido. |
+| F47-TRACE | PASS | Matrices F47/F4 y límites documentales consolidados abajo. La lista exacta de 16 escenarios históricos no fue recuperada (0/16 identificados); no se inventa equivalencia. |
+| F47-REG | PASS | Verificaciones obligatorias identificadas y exitosas sobre la huella indicada; total 75 versionadas, más 4 pruebas Python de supervisor y 7 ensayos Auth.js separados. |
+
+### Trazabilidad consolidada F4-REV
+
+Las descripciones siguientes son el resumen de los registros versionados disponibles, no una reconstrucción de severidades. Salvo F1-REV-001 (P2, recuperado de su fuente histórica), no se encontró severidad original verificable en los documentos consultados. La evidencia local no certifica producción.
+
+| Hallazgo | Descripción recuperable / estado | Evidencia y riesgo residual | Seguimiento |
+|---|---|---|---|
+| F4-REV-001 | Inventario histórico de advisories de desarrollo; mitigado en el alcance comprobado. | Tres avisos de desarrollo continúan sujetos a reevaluación; no se actualizaron dependencias. | Fase 6 |
+| F4-REV-002 | Autorización en superficies administrativas; RESOLVED LOCAL en rutas probadas. | Mantener regresiones de roles y autorización persistida. | Fase 7 |
+| F4-REV-003 | Revocación/sesiones; RESOLVED LOCAL en contratos probados. | No certifica infraestructura productiva. | Fase 7 |
+| F4-REV-004 | Mutaciones protegidas; RESOLVED LOCAL en operaciones cubiertas. | Escenarios empresariales no probados. | Fase 6/7 |
+| F4-REV-005 | Seguridad de imágenes; MITIGATED localmente. | Capacidad real del VPS y buffering externo pendientes. | Fase 6 |
+| F4-REV-006 | Rate limiting/frontera de IP; MITIGATED para instancia local. | Proxy/IP confiable productiva no certificado. | Fase 6 |
+| F4-REV-007 | Administración/recuperación de usuarios; mitigado localmente. | Recuperación operativa del único ADMIN pendiente. | Fase 6 |
+| F4-REV-008 | Contratos de entrada/filtros; RESOLVED LOCAL según ADR-024. | Compatibilidad empresarial pendiente. | Fase 6 |
+| F4-REV-009 | URL/orígenes de imágenes; RESOLVED LOCAL según ADR-025. | Hosts históricos empresariales dependen de datos autorizados. | Fase 6 |
+| F4-REV-010 | Manejo de errores; MITIGATED localmente según ADR-027. | Errores internos de frameworks tienen límites propios. | Fase 6 |
+| F4-REV-011 | CSP/cabeceras; MITIGATED localmente según ADR-026. | Proxy, TLS/HSTS y telemetría operativa pendientes. | Fase 6 |
+| F4-REV-012 | Consistencia SQLite/archivos; PARTIAL. | `F3-FS-001`, ventana sin escrituras, recuperación y huérfanos no se cierran aquí. | Fase 6 |
+| F4-REV-013 | Dominio/origen explícitos; MITIGATED localmente. | Confianza productiva en cabeceras del proxy pendiente. | Fase 6 |
+| F4-REV-014 | Observabilidad; PARTIAL para logs propios controlados. | C39: logs internos de Prisma/Next/Node fuera del presupuesto. | Fase 6 |
+| F4-REV-015 | Avisos de desarrollo; MITIGATED con seguimiento. | Tres avisos por reevaluar; sin upgrades ni overrides en Fase 4. | Fase 6 |
+
+La enumeración histórica de 16 escenarios de integridad no se recuperó (0/16 identificados de forma verificable); la cobertura actual de último ADMIN, concurrencia, actor persistido, revocación, rollback/conflictos y recuperación sintética se acredita independientemente, sin afirmar equivalencia histórica. Los siete ensayos Auth.js son independientes de las 75 pruebas versionadas. Los conjuntos históricos de 19 marcadores de abuso y 21 de imágenes están listados en `IMAGE_SECURITY.md`; la auditoría de evidencia por comando está en `/tmp/sjt-f472.uTgG40/marker-audit.txt`. Los 19/21 marcadores se encontraron en sus comandos actuales distribuidos, no en un único smoke. Los siete ensayos complementarios terminaron con código 0 y `AUTH_CORE_EPHEMERAL_SESSION_CASES_OK 7/7`.
+
+### Riesgos residuales, estados y cierre
+
+- **C19 — PARTIAL, Fase 6:** certificación de datos empresariales reales e inventarios históricos autorizados.
+- **C26 — PARTIAL, Fase 5 y comprobación final en Fase 7:** React #418 no reproducido; causa histórica desconocida. Los smokes actuales no lo declaran corregido.
+- **C39 — PARTIAL, Fase 6:** logs internos de dependencias/framework fuera del presupuesto de eventos de aplicación; rotación, retención y límites operativos pendientes.
+- **F1-REV-001 — RESOLVED LOCAL (P2):** indisponibilidad diferenciada y fail-closed en consumidores cubiertos; los fallos operativos no se presentan como expiración. No usar JWT como respaldo.
+- **F4-QA-001 — RESOLVED LOCAL dentro del contrato:** terminaciones manejables supervisadas; SIGKILL y terminación abrupta requieren supervisor externo/recuperación conservadora.
+- **F4-QA-002 — RESOLVED LOCAL dentro de los casos residuales:** no equivale a compatibilidad empresarial.
+- **Trazabilidad histórica:** 16 casos exactos no recuperables; cobertura actual independiente documentada.
+- **Fase 6:** proxy/origen, TLS/HSTS, VPS/capacidad, migraciones empresariales, backups/restauración y ventana sin escrituras, único ADMIN operativo, instalación desde caché vacía, Linux productivo, consistencia/huérfanos de archivos, advisories y ciclo de soporte Next.js.
+- **Fase 7:** aceptación integral previa a producción y decisión GO/NO-GO.
+
+F47-RUN, F47-AUTH, F47-IMG, F47-HYD, F47-TRACE y F47-REG: **6/6 PASS local**. C19/C26/C39 permanecen PARTIAL; matriz histórica Fase 4.6: 37 PASS local, 3 PARTIAL, 0 FAIL, 0 BLOCKED. Fase 4 queda **CLOSED — CONDITIONAL PASS**; Fase 5 no se inicia y producción permanece **NO-GO**. Verificación final: dependencias nuevas 0, migraciones nuevas 0, sin cambios de manifiesto/esquema, ambos cotizadores solo en pruebas sintéticas y ningún despliegue.
