@@ -5,6 +5,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { createUsuarioSchema, updateUsuarioSchema } from "../src/admin/usuarios/schema";
 import { hashPassword, verifyPassword } from "../src/admin/auth/password";
+import { productoFormSchema } from "../src/admin/productos/schema";
 
 const password = randomBytes(20).toString("hex");
 const data = { nombre: "Prueba", email: "prueba@example.invalid", password, activo: true };
@@ -44,6 +45,7 @@ describe("Contratos Zod", () => {
 
 describe("Server Actions y SQLite sintética", () => {
   let invalidations = 0;
+  let failRevalidation = false;
   let version: unknown = 1;
   let sessionId: string | undefined;
   let prisma: typeof import("../src/shared/lib/prisma").prisma;
@@ -51,6 +53,7 @@ describe("Server Actions y SQLite sintética", () => {
   let branches: typeof import("../src/admin/sedes/actions");
   let products: typeof import("../src/admin/productos/actions");
   let actions: typeof import("../src/admin/usuarios/actions");
+  let socials: typeof import("../src/admin/redes/actions");
 
   const load = createRequire(import.meta.url);
   const restore: Array<() => void> = [];
@@ -74,7 +77,7 @@ describe("Server Actions y SQLite sintética", () => {
     substitute("../src/admin/auth/auth", {
       auth: async () => sessionId ? { user: { id: sessionId, sessionVersion: version, rol: "ADMIN" } } : null,
     });
-    substitute("next/cache", { revalidatePath: () => { invalidations++; } });
+    substitute("next/cache", { revalidatePath: () => { invalidations++; if (failRevalidation) throw new Error("fixture cache failure"); } });
     ({ prisma } = await import("../src/shared/lib/prisma"));
     const { publishImage } = await import("../src/admin/lib/images");
     const sharp = (await import("sharp")).default;
@@ -87,6 +90,7 @@ describe("Server Actions y SQLite sintética", () => {
     branches = await import("../src/admin/sedes/actions");
     products = await import("../src/admin/productos/actions");
     actions = await import("../src/admin/usuarios/actions");
+    socials = await import("../src/admin/redes/actions");
     assert.equal(await prisma.usuario.count(), 0);
     await prisma.usuario.create({
       data: {
@@ -173,15 +177,101 @@ describe("Server Actions y SQLite sintética", () => {
     assert.equal((await prisma.usuario.findUniqueOrThrow({ where: { id: "seller" } })).rol, "VENDEDOR");
   });
 
-  const contact = { nombre: "Canal A", whatsapp: "+51 900 000 001", activo: true };
+  const contact = { nombre: "Canal A", whatsapp: "+51 900 000 001", cargo: null, activo: true };
   const branch = {
     nombre: "Sede A", telefono: "Línea independiente", direccion: "Dirección de prueba",
     horario: "Horario prueba", activa: true, esProximamente: false, imagenes: ["/test.png"], contactoId: null,
   };
   const product = {
     nombre: "Test", descripcion: "Producto sintético", categoriaId: "cat", tipoProducto: "ACABADO" as const,
-    imagenes: ["/one.png"], destacado: false, estadosPorSede: {},
+    tipoMadera: null, densidad: null, humedad: null, espesorMm: null, anchoMm: null, largoMm: null,
+    medidasDisplay: null, imagenes: ["/one.png"], destacado: false, estadosPorSede: {},
   };
+
+  it("errores de invalidación posteriores al commit no convierten la escritura en fallo", async () => {
+    sessionId = "editor";
+    await prisma.categoria.create({ data: { id: "group4-cat", nombre: "Grupo cuatro", slug: "grupo-cuatro" } });
+    failRevalidation = true;
+    try {
+      assert.deepEqual(await products.createProducto({ ...product, categoriaId: "group4-cat", nombre: "Committed cache failure" }), { ok: true });
+    } finally { failRevalidation = false; }
+    assert.equal(await prisma.producto.count({ where: { nombre: "Committed cache failure" } }), 1);
+    await prisma.producto.deleteMany({ where: { nombre: "Committed cache failure" } });
+    await prisma.categoria.delete({ where: { id: "group4-cat" } });
+  });
+
+  it("eliminaciones de registros ya ausentes no devuelven éxito ni invalidan caché", async () => {
+    sessionId = "editor";
+    const before = invalidations;
+    for (const result of [
+      await products.deleteProducto("already-gone-product"),
+      await branches.deleteSede("already-gone-branch"),
+      await contacts.deleteContacto("already-gone-contact"),
+      await socials.deleteRedSocial("already-gone-social"),
+      await actions.deleteUsuario("already-gone-user"),
+    ]) assert.equal(result.ok, false);
+    assert.equal(invalidations, before);
+  });
+
+  it("dos eliminaciones concurrentes no producen dos éxitos para un mismo registro", async () => {
+    sessionId = "editor";
+    const category = await prisma.categoria.create({ data: { id: "delete-race-cat", nombre: "Carrera", slug: "delete-race" } });
+    const row = await prisma.producto.create({ data: { nombre: "Delete race", slug: "delete-race-product", descripcion: "fixture",
+      tipoProducto: "ACABADO", categoriaId: category.id, imagenUrl: "" } });
+    const results = await Promise.all([products.deleteProducto(row.id), products.deleteProducto(row.id)]);
+    assert.equal(results.filter(result => result.ok).length, 1);
+    assert.equal(results.filter(result => !result.ok).length, 1);
+    assert.equal(await prisma.producto.count({ where: { id: row.id } }), 0);
+    await prisma.categoria.delete({ where: { id: category.id } });
+  });
+
+  it("sede, contacto, red social y usuario solo tienen un éxito ante eliminaciones concurrentes", async () => {
+    sessionId = "editor";
+    const cases = [
+      {
+        name: "sede",
+        create: () => prisma.sede.create({ data: { nombre: "Carrera sede", slug: "carrera-sede", telefono: "", direccion: "fixture" } }),
+        remove: (id: string) => branches.deleteSede(id),
+        count: (id: string) => prisma.sede.count({ where: { id } }),
+        invalidationsPerSuccess: 2,
+      },
+      {
+        name: "contacto",
+        create: () => prisma.contacto.create({ data: { nombre: "Carrera contacto", whatsapp: "51900000871" } }),
+        remove: (id: string) => contacts.deleteContacto(id),
+        count: (id: string) => prisma.contacto.count({ where: { id } }),
+        invalidationsPerSuccess: 2,
+      },
+      {
+        name: "red social",
+        create: () => prisma.redSocial.create({ data: { nombre: "Carrera red", url: "https://example.invalid", icono: "facebook", orden: 17 } }),
+        remove: (id: string) => socials.deleteRedSocial(id),
+        count: (id: string) => prisma.redSocial.count({ where: { id } }),
+        invalidationsPerSuccess: 2,
+      },
+      {
+        name: "usuario vendedor",
+        create: () => prisma.usuario.create({ data: { nombre: "Carrera usuario", email: "race-delete@example.invalid",
+          passwordHash: "synthetic-hash", rol: "VENDEDOR", activo: true } }),
+        remove: (id: string) => actions.deleteUsuario(id),
+        count: (id: string) => prisma.usuario.count({ where: { id } }),
+        invalidationsPerSuccess: 1,
+      },
+    ];
+    for (const scenario of cases) {
+      const row = await scenario.create();
+      const before = invalidations;
+      const results = await Promise.all([scenario.remove(row.id), scenario.remove(row.id)]);
+      assert.equal(results.filter(result => result.ok).length, 1, scenario.name);
+      assert.equal(results.filter(result => !result.ok).length, 1, scenario.name);
+      const rejected = results.find(result => !result.ok)!;
+      assert.match(rejected.message ?? "", /ya no existe|eliminado previamente|usuario no encontrado/i, scenario.name);
+      assert.equal(await scenario.count(row.id), 0, scenario.name);
+      assert.equal(invalidations - before, scenario.invalidationsPerSuccess, scenario.name);
+      assert.equal(await prisma.usuario.count({ where: { id: "editor", rol: "ADMIN", activo: true } }), 1);
+    }
+    console.log("CONCURRENT_DELETE_MODULES_OK");
+  });
 
   it("rechaza administración comercial anónima, inactiva y de vendedor", async () => {
     for (sessionId of [undefined, "ventas", "baja"]) {
@@ -226,24 +316,166 @@ describe("Server Actions y SQLite sintética", () => {
     assert.equal((await rows())[0].contactoId, null);
   });
 
-  it("operación atómica de producto y rollback de edición y alta ante fallo de la segunda sede", async () => {
+  it("preserva galerías y textos históricos sin permitir aumentarlos sobre el máximo", async () => {
     sessionId = "editor";
     await prisma.categoria.create({ data: { id: "cat", nombre: "Prueba", slug: "prueba" } });
+    const legacyText = "D".repeat(101);
+    const legacyProduct = await prisma.producto.create({ data: {
+      nombre: "Legacy text", slug: "legacy-text", descripcion: "fixture", tipoProducto: "ACABADO",
+      categoriaId: "cat", imagenUrl: product.imagenes[0], densidad: legacyText,
+    } });
+    const beforeInvalidation = invalidations;
+    assert.deepEqual(await products.updateProducto(legacyProduct.id, { ...product, nombre: "Legacy preserved", densidad: legacyText }), { ok: true });
+    assert.equal((await prisma.producto.findUniqueOrThrow({ where: { id: legacyProduct.id } })).densidad, legacyText);
+    const unchanged = await prisma.producto.findUniqueOrThrow({ where: { id: legacyProduct.id } });
+    assert.equal((await products.updateProducto(legacyProduct.id, { ...product, densidad: "E".repeat(101) })).ok, false);
+    assert.deepEqual(await prisma.producto.findUniqueOrThrow({ where: { id: legacyProduct.id } }), unchanged);
+    assert.equal(invalidations, beforeInvalidation + 1);
+
+    const galleryProduct = await prisma.producto.create({ data: {
+      nombre: "Legacy gallery", slug: "legacy-gallery", descripcion: "fixture", tipoProducto: "ACABADO",
+      categoriaId: "cat", imagenUrl: product.imagenes[0],
+      imagenes: { create: Array.from({ length: 51 }, (_, orden) => ({ url: product.imagenes[0], orden })) },
+    } });
+    const galleryRows = () => prisma.productoImagen.findMany({ where: { productoId: galleryProduct.id }, orderBy: { orden: "asc" } });
+    const galleryBefore = await galleryRows();
+    await prisma.$executeRawUnsafe(`CREATE TRIGGER forbid_product_gallery_delete BEFORE DELETE ON producto_imagenes WHEN OLD.productoId='${galleryProduct.id}' BEGIN SELECT RAISE(ABORT,'unexpected product gallery delete'); END`);
+    await prisma.$executeRawUnsafe(`CREATE TRIGGER forbid_product_gallery_insert BEFORE INSERT ON producto_imagenes WHEN NEW.productoId='${galleryProduct.id}' BEGIN SELECT RAISE(ABORT,'unexpected product gallery insert'); END`);
+    try {
+      assert.equal((await products.updateProducto(galleryProduct.id, { ...product, nombre: "Gallery unchanged", imagenes: galleryBefore.map((row) => row.url) })).ok, true);
+    } finally {
+      await prisma.$executeRawUnsafe("DROP TRIGGER forbid_product_gallery_delete");
+      await prisma.$executeRawUnsafe("DROP TRIGGER forbid_product_gallery_insert");
+    }
+    assert.deepEqual(await galleryRows(), galleryBefore);
+    const filePath = process.env.IMAGES_ROOT + product.imagenes[0].slice(8);
+    const imageBytes = readFileSync(filePath);
+    assert.equal((await products.updateProducto(galleryProduct.id, { ...product, imagenes: galleryBefore.slice(0, 50).map((row) => row.url) })).ok, true);
+    assert.equal((await galleryRows()).length, 50);
+    assert.deepEqual(readFileSync(filePath), imageBytes);
+    const invalidationsBeforeProductRejectedIncrease = invalidations;
+    assert.equal((await products.updateProducto(galleryProduct.id, { ...product, imagenes: Array(51).fill(product.imagenes[0]) })).ok, false);
+    assert.equal(invalidations, invalidationsBeforeProductRejectedIncrease);
+    assert.equal((await galleryRows()).length, 50);
+
+    const branchImages = Array.from({ length: 51 }, (_, orden) => ({ url: branch.imagenes[0], orden }));
+    const legacyBranch = await prisma.sede.create({ data: {
+      nombre: "Sede histórica", slug: "sede-historica", direccion: "Dirección", telefono: "", activa: true,
+      imagenes: { create: branchImages },
+    } });
+    const branchRows = () => prisma.sedeImagen.findMany({ where: { sedeId: legacyBranch.id }, orderBy: { orden: "asc" } });
+    const branchBefore = await branchRows();
+    const branchImagePath = process.env.IMAGES_ROOT + branch.imagenes[0].slice(8);
+    const branchImageBytes = readFileSync(branchImagePath);
+    const beforeMissingGallery = await prisma.sede.findUniqueOrThrow({ where: { id: legacyBranch.id }, include: { imagenes: true } });
+    const invalidationsBeforeMissingGallery = invalidations;
+    assert.equal((await branches.updateSede(legacyBranch.id, { ...branch, imagenes: undefined })).ok, false);
+    assert.equal((await branches.updateSede(legacyBranch.id, { ...branch, imagenes: null })).ok, false);
+    assert.deepEqual(await prisma.sede.findUniqueOrThrow({ where: { id: legacyBranch.id }, include: { imagenes: true } }), beforeMissingGallery);
+    assert.equal(invalidations, invalidationsBeforeMissingGallery);
+    await prisma.$executeRawUnsafe(`CREATE TRIGGER forbid_branch_gallery_delete BEFORE DELETE ON sede_imagenes WHEN OLD.sedeId='${legacyBranch.id}' BEGIN SELECT RAISE(ABORT,'unexpected branch gallery delete'); END`);
+    await prisma.$executeRawUnsafe(`CREATE TRIGGER forbid_branch_gallery_insert BEFORE INSERT ON sede_imagenes WHEN NEW.sedeId='${legacyBranch.id}' BEGIN SELECT RAISE(ABORT,'unexpected branch gallery insert'); END`);
+    try {
+      assert.equal((await branches.updateSede(legacyBranch.id, { ...branch, nombre: "Sede histórica", imagenes: branchBefore.map((row) => row.url) })).ok, true);
+    } finally {
+      await prisma.$executeRawUnsafe("DROP TRIGGER forbid_branch_gallery_delete");
+      await prisma.$executeRawUnsafe("DROP TRIGGER forbid_branch_gallery_insert");
+    }
+    assert.deepEqual(await branchRows(), branchBefore);
+    assert.equal((await branches.updateSede(legacyBranch.id, { ...branch, imagenes: branchBefore.slice(0, 50).map((row) => row.url) })).ok, true);
+    assert.equal((await branchRows()).length, 50);
+    assert.deepEqual(readFileSync(branchImagePath), branchImageBytes);
+    const invalidationsBeforeBranchRejectedIncrease = invalidations;
+    assert.equal((await branches.updateSede(legacyBranch.id, { ...branch, imagenes: Array(51).fill(branch.imagenes[0]) })).ok, false);
+    assert.equal(invalidations, invalidationsBeforeBranchRejectedIncrease);
+    assert.equal((await branchRows()).length, 50);
+
+    const oldName = "N".repeat(201), oldAddress = "A".repeat(501);
+    const textBranch = await prisma.sede.create({ data: {
+      nombre: oldName, slug: "sede-text-historica", direccion: oldAddress, telefono: "",
+    } });
+    assert.equal((await branches.updateSede(textBranch.id, { ...branch, nombre: oldName, direccion: oldAddress })).ok, true);
+    const branchTextBefore = await prisma.sede.findUniqueOrThrow({ where: { id: textBranch.id } });
+    assert.equal((await branches.updateSede(textBranch.id, { ...branch, nombre: oldName + "x", direccion: oldAddress })).ok, false);
+    assert.deepEqual(await prisma.sede.findUniqueOrThrow({ where: { id: textBranch.id } }), branchTextBefore);
+
+    const oldCargo = "Cargo".repeat(31);
+    const textContact = await prisma.contacto.create({ data: { nombre: "Contacto legacy", whatsapp: "51900000991", cargo: oldCargo } });
+    assert.equal((await contacts.updateContacto(textContact.id, { nombre: "Contacto legacy", whatsapp: "51900000991", cargo: oldCargo, activo: true })).ok, true);
+    assert.equal((await prisma.contacto.findUniqueOrThrow({ where: { id: textContact.id } })).cargo, oldCargo);
+    assert.equal((await contacts.updateContacto(textContact.id, { nombre: "Contacto legacy", whatsapp: "51900000991", cargo: oldCargo + "x", activo: true })).ok, false);
+
+    const social = await import("../src/admin/redes/actions");
+    const oldSocialName = "R".repeat(101);
+    const oldSocial = await prisma.redSocial.create({ data: { nombre: oldSocialName, url: "https://example.invalid", icono: " legacy-icon ", orden: 0 } });
+    assert.equal((await social.updateRedSocial(oldSocial.id, { nombre: oldSocialName, url: oldSocial.url, icono: oldSocial.icono, orden: 0, activo: true })).ok, true);
+    assert.equal((await prisma.redSocial.findUniqueOrThrow({ where: { id: oldSocial.id } })).icono, " legacy-icon ");
+    assert.equal((await social.updateRedSocial(oldSocial.id, { nombre: oldSocialName, url: oldSocial.url, icono: "another-unknown", orden: 0, activo: true })).ok, false);
+
+    const unsafeHistorical = await prisma.redSocial.create({ data: {
+      nombre: "Enlace histórico", url: "javascript:alert(1)", icono: "facebook", orden: 1,
+    } });
+    const preservedUnsafeUrl = await socials.updateRedSocial(unsafeHistorical.id, {
+      nombre: "Nombre histórico editado", url: unsafeHistorical.url, icono: "facebook", orden: 1, activo: true,
+    });
+    assert.deepEqual(preservedUnsafeUrl, { ok: true });
+    assert.equal((await prisma.redSocial.findUniqueOrThrow({ where: { id: unsafeHistorical.id } })).url, unsafeHistorical.url);
+    const beforeRejectedSocialUpdate = await prisma.redSocial.findUniqueOrThrow({ where: { id: unsafeHistorical.id } });
+    const invalidationsBeforeRejectedSocialUpdate = invalidations;
+    assert.equal((await socials.updateRedSocial(unsafeHistorical.id, {
+      nombre: "Nombre histórico editado", url: "data:text/html,x", icono: "facebook", orden: 1, activo: true,
+    })).ok, false);
+    assert.deepEqual(await prisma.redSocial.findUniqueOrThrow({ where: { id: unsafeHistorical.id } }), beforeRejectedSocialUpdate);
+    assert.equal(invalidations, invalidationsBeforeRejectedSocialUpdate);
+    assert.equal((await socials.updateRedSocial(unsafeHistorical.id, {
+      nombre: "Nombre histórico editado", url: "https://example.invalid/new", icono: "facebook", orden: 1, activo: true,
+    })).ok, true);
+    const socialCountBeforeRejectedCreate = await prisma.redSocial.count();
+    assert.equal((await socials.createRedSocial({
+      nombre: "Copia", url: "javascript:alert(1)", icono: "facebook", activo: true, orden: 2,
+    })).ok, false);
+    assert.equal(await prisma.redSocial.count(), socialCountBeforeRejectedCreate);
+    console.log("GROUP1_HISTORICAL_COMPATIBILITY_OK");
+  });
+
+  it("operación atómica de producto y rollback de edición y alta ante fallo de la segunda sede", async () => {
+    sessionId = "editor";
+    if (!await prisma.categoria.findUnique({ where: { id: "cat" } }))
+      await prisma.categoria.create({ data: { id: "cat", nombre: "Prueba", slug: "prueba" } });
     for (const id of ["x", "y"]) await prisma.sede.create({
       data: { id, nombre: id, slug: id, telefono: "", direccion: "Pruebas" },
     });
     const input = { ...product, estadosPorSede: { x: "DISPONIBLE", y: "A_PEDIDO" } } as const;
+    assert.deepEqual(productoFormSchema.parse(input).estadosPorSede, input.estadosPorSede);
     assert.equal((await products.createProducto({ ...product, categoriaId: "missing" })).ok, false);
     assert.equal((await products.createProducto({ ...product, estadosPorSede: { missing: "DISPONIBLE" } })).ok, false);
     sessionId = "ventas";
     assert.equal((await products.createProducto(input)).ok, true);
-    const snapshot = () => prisma.producto.findFirstOrThrow({
-      include: { imagenes: true, sedes: { orderBy: { sedeId: "asc" } } },
-    });
-    const created = await snapshot();
-    assert.equal(created.sedes.length, 2);
+    const created = await prisma.producto.findFirstOrThrow({ where: { nombre: product.nombre }, orderBy: { createdAt: "desc" }, include: {
+      imagenes: true, sedes: { orderBy: { sedeId: "asc" } },
+    } });
+    const snapshot = () => prisma.producto.findUniqueOrThrow({ where: { id: created.id }, include: {
+      imagenes: true, sedes: { orderBy: { sedeId: "asc" } },
+    } });
+    const current = await snapshot();
+    assert.equal(current.sedes.length, 2);
+    const beforeRejectedEdit = current;
+    const beforeRejectedInvalidations = invalidations;
+    const { imagenes: omittedImages, ...withoutImages } = input;
+    void omittedImages;
+    assert.equal((await products.updateProducto(created.id, withoutImages)).ok, false);
+    assert.equal((await products.updateProducto(created.id, { ...input, imagenes: null })).ok, false);
+    assert.deepEqual(await snapshot(), beforeRejectedEdit);
+    assert.equal(invalidations, beforeRejectedInvalidations);
+    assert.equal((await products.updateProducto(created.id, { ...input, estadosPorSede: undefined })).ok, true);
+    assert.deepEqual((await snapshot()).sedes, beforeRejectedEdit.sedes);
+    assert.equal((await products.updateProducto(created.id, { ...input, estadosPorSede: {} })).ok, true);
+    assert.deepEqual((await snapshot()).sedes, beforeRejectedEdit.sedes);
+    assert.equal((await products.updateProducto(created.id, { ...input, estadosPorSede: { x: "SIN_REGISTRO" } })).ok, true);
+    assert.deepEqual((await snapshot()).sedes.map((row) => row.sedeId), ["y"]);
     // A real read failure must reject, never be interpreted as missing inventory.
     const { inventorySelect } = await import("../src/shared/lib/directory");
+    const beforeReadFailure = await snapshot();
     await assert.rejects(prisma.$transaction(async tx => {
       await tx.$executeRawUnsafe("ALTER TABLE producto_sedes RENAME TO fixture_unavailable");
       await tx.producto.findUniqueOrThrow({
@@ -251,7 +483,7 @@ describe("Server Actions y SQLite sintética", () => {
       });
       throw new Error("Expected SQLite read failure");
     }), { code: "P2021" });
-    assert.deepEqual(await snapshot(), created);
+    assert.deepEqual(await snapshot(), beforeReadFailure);
     assert.equal((await products.updateProducto(created.id, { ...input, nombre: "Nuevo",
       estadosPorSede: { x: "NO_DISPONIBLE", y: "SIN_REGISTRO" } })).ok, true);
     const before = await snapshot();
@@ -263,11 +495,12 @@ describe("Server Actions y SQLite sintética", () => {
     const contents = () => [changedImage, product.imagenes[0]].map(ref =>
       readFileSync(process.env.IMAGES_ROOT + ref.slice(8)));
     const bytes = contents();
+    const productCountBeforeFailure = await prisma.producto.count();
     await prisma.$executeRawUnsafe("CREATE TRIGGER reject_fixture BEFORE INSERT ON producto_sedes WHEN NEW.sedeId='y' BEGIN SELECT RAISE(ABORT,'fixture rollback'); END");
     try {
-      await assert.rejects(products.createProducto(input), { code: "P2003" });
-      await assert.rejects(products.updateProducto(created.id, { ...input, imagenes: [changedImage] }), { code: "P2003" });
-      assert.equal(await prisma.producto.count(), 1);
+      assert.deepEqual(await products.createProducto(input), { ok: false, message: "No se pudo guardar el producto. Inténtalo nuevamente." });
+      assert.deepEqual(await products.updateProducto(created.id, { ...input, imagenes: [changedImage] }), { ok: false, message: "No se pudo guardar el producto. Inténtalo nuevamente." });
+      assert.equal(await prisma.producto.count(), productCountBeforeFailure);
       assert.deepEqual(await snapshot(), before);
     } finally {
       await prisma.$executeRawUnsafe("DROP TRIGGER reject_fixture");
@@ -373,7 +606,9 @@ describe("Server Actions y SQLite sintética", () => {
     const before = await snapshot();
     let reads = 0;
     const request = () => {
-      const req = new Request("http://localhost/api/uploads?target=productos", { method: "POST", body: new FormData() });
+      const req = new Request("http://localhost:3000/api/uploads?target=productos", {
+        method: "POST", headers: { origin: "http://localhost:3000" }, body: new FormData(),
+      });
       const get = req.body!.getReader.bind(req.body);
       Object.defineProperty(req.body, "getReader", {value: () => { reads++; return get(); }});
       return req;

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { MeasureTape } from "@/shared/components/visual/MeasureTape";
 import { getContentImages } from "@/admin/content/content";
+import { isExternalImage } from "@/admin/lib/image-reference";
 
 export const metadata: Metadata = {
   title: "Nosotros y Servicios | Maderera San Judas Tadeo",
@@ -104,6 +105,7 @@ export default async function NosotrosPage() {
           <div className="relative h-[420px] lg:h-[560px] overflow-hidden border-2 border-outline-variant shadow-plate-lg">
             <Image
               src={imagenPrincipal}
+              unoptimized={isExternalImage(imagenPrincipal)}
               alt="Madera apilada en el aserradero de Maderera San Judas Tadeo"
               fill
               priority
@@ -121,6 +123,7 @@ export default async function NosotrosPage() {
           <div className="md:col-span-5 relative h-[420px] md:h-[620px] border-2 border-outline-variant shadow-plate-lg overflow-hidden">
             <Image
               src={imagenHistoria}
+              unoptimized={isExternalImage(imagenHistoria)}
               alt=""
               fill
               sizes="(max-width: 768px) 100vw, 50vw"

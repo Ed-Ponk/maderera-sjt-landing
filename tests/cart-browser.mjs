@@ -4,11 +4,11 @@ import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 
 const origin = process.env.AUTH_URL;
-assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+assert.match(origin, /^http:\/\/localhost:\d+$/);
 const enabled = process.env.QUOTATIONS_ENABLED === "true";
 const browser = spawn(process.argv[2], [
   "--headless", "--disable-background-networking", "--disable-gpu", "--remote-debugging-pipe",
-  "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+  "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1",
   "--user-data-dir=" + process.env.TMPDIR + "/browser", "about:blank",
 ], { stdio: ["ignore", "ignore", "inherit", "pipe", "pipe"] });
 const exceptions = [];
@@ -58,6 +58,8 @@ try {
   };
   await call("Runtime.enable");
   await call("Page.enable");
+  await call("Network.enable");
+  await call("Network.setBlockedURLs", { urls: ["https://*/*"] });
   await call("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   const prefer = value => call("Network.setCookie", { name: "sjt-sede-v1", value, url: origin, path: "/" });
   await prefer("sjt-test");

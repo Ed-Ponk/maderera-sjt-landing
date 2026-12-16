@@ -30,7 +30,8 @@ try {
   await prisma.categoria.create({ data: { nombre: "Otra categoría", slug: "otra", orden: 2 } });
   await prisma.producto.create({
     data: {
-      nombre: "SJT sintético", slug: "sjt-test", descripcion: "Solo pruebas",
+      nombre: "SJT sintético", slug: "sjt-test",
+      descripcion: '</script><script>window.__sjtJsonLdExecuted=true</script> "comillas" & ☃',
       imagenUrl: logo + ".png", destacado: true, categoriaId: category.id,
       sedes: { create: [
         { sedeId: "sjt-test", estado: "DISPONIBLE" },

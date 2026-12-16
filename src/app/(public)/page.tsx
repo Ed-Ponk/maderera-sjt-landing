@@ -11,6 +11,7 @@ import { JsonLd } from "@/shared/components/JsonLd";
 import { toAbsoluteUrl } from "@/shared/lib/site-url";
 import { prisma } from "@/shared/lib/prisma";
 import { getContentImages } from "@/admin/content/content";
+import { isExternalImage } from "@/admin/lib/image-reference";
 
 const HERO_FALLBACK =
   "https://images.unsplash.com/photo-1472851294608-062f824d29cc?w=1600&q=80";
@@ -170,6 +171,7 @@ export default async function HomePage() {
         <div className="lg:col-span-6 relative min-h-[460px] lg:min-h-[640px]">
           <Image
             src={heroImg}
+            unoptimized={isExternalImage(heroImg)}
             alt="Madera estructural apilada en el aserradero de Maderera San Judas Tadeo"
             fill
             priority
@@ -213,6 +215,7 @@ export default async function HomePage() {
                 <div className="relative h-56 md:h-72 overflow-hidden">
                   {catImg && <Image
                     src={catImg}
+                    unoptimized={isExternalImage(catImg)}
                     alt=""
                     fill
                     sizes="(max-width: 1024px) 100vw, 50vw"
@@ -325,6 +328,7 @@ export default async function HomePage() {
               <div className="relative h-48 overflow-hidden border-b-2 border-primary">
                 {img && <Image
                   src={img}
+                  unoptimized={isExternalImage(img)}
                   alt=""
                   fill
                   sizes="(max-width: 768px) 100vw, 33vw"

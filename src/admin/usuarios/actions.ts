@@ -6,6 +6,7 @@ import { prisma } from "@/shared/lib/prisma";
 import { requirePanelAccess, type CurrentUser } from "@/admin/auth/current-user";
 import { redirect } from "next/navigation";
 import { Denied, writeUser, type Mutation } from "./write";
+import { reportApplicationFailure, revalidateAfterCommit } from "@/admin/lib/action-observability";
 import { hashPassword, verifyPassword } from "@/admin/auth/password";
 import {
   createUsuarioSchema,
@@ -36,6 +37,7 @@ function failure(error: unknown): UsuarioActionResult {
   if (code && ["P1008", "P2024", "P2028", "P2034"].includes(code)) {
     return { ok: false, message: "Conflicto de escritura. Recarga antes de reintentar." };
   }
+  reportApplicationFailure("admin.write");
   return { ok: false, message: "No se pudo guardar el cambio." };
 }
 
@@ -46,7 +48,7 @@ async function commit(actor: CurrentUser, prepare: () => Promise<Mutation>): Pro
   } catch (error) {
     return failure(error);
   }
-  revalidatePath("/admin/usuarios");
+  revalidateAfterCommit(() => revalidatePath("/admin/usuarios"));
   if (revoked) redirect("/admin/login?expired=1");
   return { ok: true };
 }

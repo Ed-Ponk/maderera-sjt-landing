@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/admin/auth/current-user";
+import { isAllowedRequestOrigin } from "@/admin/auth/origin-policy";
 import { protection } from "@/admin/auth/rate-limit";
+import { getSiteUrl } from "@/shared/lib/site-url";
 import {
   IMAGE_TARGETS,
   publishImage,
@@ -25,6 +27,10 @@ export async function POST(request: Request) {
   if (wait === null) return NextResponse.json({ error: "Servicio temporalmente no disponible" },
     { status: 503, headers: { "Cache-Control": "no-store" } });
   if (wait) return limited(wait);
+  if (!isAllowedRequestOrigin(request.headers.get("origin"), getSiteUrl())) {
+    return NextResponse.json({ error: "Origen de solicitud no permitido" },
+      { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
   const user = await getCurrentUser().catch(() => null);
   if (!user) {
     return NextResponse.json({ error: "No autenticado" }, { status: 401 });

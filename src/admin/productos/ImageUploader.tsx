@@ -17,6 +17,12 @@ export function ImageUploader({ images, onChange, target = "productos" }: ImageU
 
   async function handleFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
+    const maximum = target === "contenido" ? Number.POSITIVE_INFINITY : 50;
+    if (images.length + files.length > maximum) {
+      setError("Máximo 50 imágenes por galería");
+      if (inputRef.current) inputRef.current.value = "";
+      return;
+    }
     setUploading(true);
     setError(null);
 
@@ -65,11 +71,11 @@ export function ImageUploader({ images, onChange, target = "productos" }: ImageU
       <button
         type="button"
         onClick={() => inputRef.current?.click()}
-        disabled={uploading}
+        disabled={uploading || (target !== "contenido" && images.length >= 50)}
         className="border-2 border-dashed border-outline-variant px-4 py-6 flex items-center justify-center gap-2 font-mono text-xs uppercase tracking-widest text-on-surface-variant hover:border-secondary transition-colors cursor-pointer"
       >
         <ImagePlus className="w-4 h-4" />
-        {uploading ? "Subiendo…" : "Subir imágenes (JPG, PNG, WebP — máx 5 MB)"}
+        {uploading ? "Subiendo…" : images.length >= 50 && target !== "contenido" ? "Máximo de imágenes alcanzado" : "Subir imágenes (JPG, PNG, WebP — máx 5 MB)"}
       </button>
 
       {error && <p className="text-sm text-error">{error}</p>}

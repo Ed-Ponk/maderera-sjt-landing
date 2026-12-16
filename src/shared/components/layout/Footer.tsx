@@ -5,6 +5,7 @@ import { MapPin, Mail, Share2, type LucideIcon } from "lucide-react";
 import { FaFacebook, FaInstagram, FaYoutube } from "react-icons/fa6";
 import { IconType } from "react-icons";
 import { SedeOption } from "@/shared/lib/types";
+import { isSafeSocialUrl } from "@/shared/lib/url-policy";
 export interface RedSocial {
   id: string;
   nombre: string;
@@ -67,7 +68,8 @@ export function Footer({
                 const IconComponent =
                   SOCIAL_ICONS[red.icono.toLowerCase()] ?? Share2;
 
-                return (
+                const safeUrl = isSafeSocialUrl(red.url);
+                return safeUrl ? (
                   <a
                     key={red.id}
                     href={red.url}
@@ -78,6 +80,15 @@ export function Footer({
                   >
                     <IconComponent className="w-5 h-5" />
                   </a>
+                ) : (
+                  <span
+                    key={red.id}
+                    aria-label={`Enlace histórico no disponible para ${red.nombre}`}
+                    title="Enlace no disponible"
+                    className="inline-flex items-center justify-center w-10 h-10 rounded-full border border-on-primary/20 text-on-primary-container"
+                  >
+                    <IconComponent className="w-5 h-5" />
+                  </span>
                 );
               })}
             </div>

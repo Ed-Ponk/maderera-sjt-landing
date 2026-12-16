@@ -8,6 +8,7 @@ import { MapPin, Phone, Clock, ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import { toAbsoluteUrl } from "@/shared/lib/site-url";
 import { JsonLd } from "@/shared/components/JsonLd";
+import { isExternalImage } from "@/admin/lib/image-reference";
 
 export const revalidate = 300;
 export const dynamicParams = true;
@@ -118,6 +119,7 @@ export default async function SedeDetailPage({ params }: SedePageProps) {
         <div className="relative h-64 md:h-96 overflow-hidden border-2 border-outline-variant shadow-plate">
           <Image
             src={cover}
+            unoptimized={isExternalImage(cover)}
             alt={`Sede ${sede.nombre}`}
             fill
             priority

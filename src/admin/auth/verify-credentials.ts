@@ -1,6 +1,7 @@
 import { fitsBcrypt, loginEmail, validVersion } from "./policy";
 import { verifyPassword } from "./password";
 import { prisma } from "@/shared/lib/prisma";
+import { reportApplicationFailure } from "@/admin/lib/action-observability";
 
 /**
  * Ejecuta SOLO en runtime Node (no edge). Valida credenciales contra la BD:
@@ -16,7 +17,7 @@ export async function verifyCredentials(
   if (!email || !fitsBcrypt(password)) return null;
 
   const user = await prisma.usuario.findUnique({ where: { email } }).catch(() => {
-    console.error("AUTH_IDENTITY_LOOKUP_FAILED");
+    reportApplicationFailure("auth.verify");
     return null;
   });
   // Mismo coste para una cuenta inexistente. El resultado nunca concede acceso.
@@ -30,7 +31,7 @@ export async function verifyCredentials(
     where: { id: user.id },
     select: { email: true, activo: true, rol: true, sessionVersion: true, passwordHash: true },
   }).catch(() => {
-    console.error("AUTH_IDENTITY_RECHECK_FAILED");
+    reportApplicationFailure("auth.verify");
     return null;
   });
   if (!current?.activo || current.email !== email || current.rol !== user.rol ||

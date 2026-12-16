@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
+import { createServer } from "node:http";
+import { once } from "node:events";
 
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes } from "node:crypto";
@@ -34,28 +36,101 @@ const browser = spawn(chromium, [
   "--headless=new", "--disable-background-networking", "--disable-gpu", "--remote-debugging-pipe",
   "--host-resolver-rules=MAP localhost 127.0.0.1, MAP * ~NOTFOUND",
   "--user-data-dir=" + process.env.TMPDIR + "/browser-admin", "about:blank",
-], { stdio: ["ignore", "ignore", "inherit", "pipe", "pipe"] });
+], { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
 
 const exceptions = [];
+const hydrationTrace = [];
+let diagnosticScenario = "initial";
+let currentDocumentPath = "";
+const documentResponses = new Map();
+const cspViolations = [];
+const cspBlockedUrls = [];
+const cspBrowserMessages = [];
+const rscResponses = [];
+let browserStderrRemainder = "";
+const requestUrls = new Map();
+const cspFrameNavigations = [];
+const cspDocumentFailures = [];
+const cspFrameNavigationsCompleted = [];
+const serverActionRequests = [];
 const pending = new Map();
 let seq = 0;
 let buffer = "";
+browser.stderr.setEncoding("utf8").on("data", chunk => {
+  process.stderr.write(chunk);
+  const lines = (browserStderrRemainder + chunk).split("\n");
+  browserStderrRemainder = lines.pop() ?? "";
+  for (const line of lines) {
+    if (/violates the following Content Security Policy directive/i.test(line)) cspBrowserMessages.push(line);
+  }
+});
 browser.stdio[4].setEncoding("utf8").on("data", data => {
   const messages = (buffer + data).split("\0");
   buffer = messages.pop();
   for (const message of messages) {
     if (!message) continue;
-    const { id, result, error, method, params } = JSON.parse(message);
+    const { id, result, error, method, params, sessionId } = JSON.parse(message);
     if (method === "Runtime.consoleAPICalled" && params.type === "error") {
       const message = params.args.map(a => a.description ?? a.value).join(" ");
-      if (/hydrat|Minified React error/i.test(message)) exceptions.push(message);
+      if (/violates the following Content Security Policy directive/i.test(message)) cspBrowserMessages.push(message);
+      if (/hydrat|Minified React error/i.test(message)) exceptions.push({
+        scenario: diagnosticScenario, path: currentDocumentPath, kind: "console.error", message,
+      });
+    }
+    if (method === "Log.entryAdded" && /violates the following Content Security Policy directive/i.test(params.entry.text ?? "")) {
+      cspBrowserMessages.push(params.entry.text);
     }
     if (method === "Network.loadingFailed" && params.type === "Document") console.error("DOCUMENT_FAILED", params.errorText);
+    if (method === "Page.frameRequestedNavigation") cspFrameNavigations.push({ sessionId, frameId: params.frameId, url: params.url, reason: params.reason });
+    if (method === "Page.frameNavigated") cspFrameNavigationsCompleted.push({ sessionId, frameId: params.frame.id, url: params.frame.url });
+    if (method === "Network.loadingFailed" && params.type === "Document" && params.errorText === "net::ERR_BLOCKED_BY_CSP") {
+      cspDocumentFailures.push({ sessionId, requestId: params.requestId, errorText: params.errorText });
+    }
     if (method === "Network.requestWillBeSent" && params.type === "Document") {
       const url = new URL(params.request.url);
+      currentDocumentPath = url.pathname;
+      hydrationTrace.push({ scenario: diagnosticScenario, event: "document-request", path: url.pathname });
       console.log("DOCUMENT", params.redirectResponse?.status ?? "-", url.origin, url.pathname);
     }
-    if (method === "Runtime.exceptionThrown") exceptions.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
+    if (method === "Network.responseReceived" && params.type === "Document") {
+      const url = new URL(params.response.url);
+      documentResponses.set(params.requestId, { path: url.pathname, status: params.response.status });
+    }
+    if (method === "Network.responseReceived" && (params.response.url.includes("_rsc=") || params.response.headers?.RSC)) {
+      const url = new URL(params.response.url);
+      rscResponses.push({ scenario: diagnosticScenario, path: url.pathname, status: params.response.status });
+    }
+    if (method === "Runtime.bindingCalled" && params.name === "__sjtReportCsp") {
+      cspViolations.push(JSON.parse(params.payload));
+    }
+    if (method === "Network.requestWillBeSent") {
+      requestUrls.set(params.requestId, params.request.url);
+    }
+    if (method === "Network.loadingFailed" && (params.blockedReason === "csp" || params.errorText === "net::ERR_BLOCKED_BY_CSP")) {
+      cspBlockedUrls.push(requestUrls.get(params.requestId) ?? "");
+    }
+    if (method === "Network.requestWillBeSent" && params.request.method === "POST") {
+      const headers = params.request.headers ?? {};
+      const actionHeader = Object.entries(headers).find(([name]) => name.toLowerCase() === "next-action");
+      if (actionHeader) serverActionRequests.push({
+        url: params.request.url,
+        requestId: params.requestId,
+        headers,
+        postData: params.request.postData,
+        sessionId,
+      });
+    }
+    if (method === "Runtime.exceptionThrown") exceptions.push({
+      scenario: diagnosticScenario,
+      path: params.exceptionDetails.url ? new URL(params.exceptionDetails.url, origin).pathname : currentDocumentPath,
+      kind: "exceptionThrown",
+      message: params.exceptionDetails.exception?.description ?? params.exceptionDetails.text,
+      stack: params.exceptionDetails.exception?.stack?.callFrames?.slice(0, 5).map(frame => ({
+        url: frame.url ? new URL(frame.url, origin).pathname : "",
+        line: frame.lineNumber,
+        column: frame.columnNumber,
+      })),
+    });
     const fn = pending.get(id); if (fn) fn(result, error);
     pending.delete(id);
   }
@@ -95,6 +170,23 @@ try {
       try {
         await waitFor(`location.href.startsWith(${JSON.stringify(origin + path.split("?")[0])}) && document.readyState==="complete"`, "goto " + path);
         await delay(250);
+        const documentEntry = [...documentResponses.entries()].reverse().find(([, response]) => response.path === path.split("?")[0]);
+        let html = null;
+        if (documentEntry) {
+          try { html = await call("Network.getResponseBody", { requestId: documentEntry[0] }); } catch {}
+        }
+        const dom = await evaluate("document.body.innerText");
+        const branch = await evaluate(`Array.from(document.querySelectorAll('a[href^="https://wa.me/"]')).map(a=>new URL(a.href).pathname)[0] || null`);
+        hydrationTrace.push({
+          scenario: diagnosticScenario,
+          event: "document-ready",
+          path: path.split("?")[0],
+          status: documentEntry?.[1].status ?? null,
+          responseBytes: html ? Buffer.byteLength(html.body) : null,
+          responseSha256: html ? createHash("sha256").update(html.body).digest("hex") : null,
+          domSha256: createHash("sha256").update(dom).digest("hex"),
+          selectedContactPath: branch,
+        });
         return;
       } catch (error) {
         const href = await safeEval('location.href');
@@ -117,22 +209,50 @@ try {
   };
   const bodyText = () => evaluate("document.body.innerText");
 
-  await call("Runtime.enable"); await call("Page.enable");
+  await call("Runtime.enable"); await call("Page.enable"); await call("Network.enable"); await call("Log.enable");
+  // Fallbacks externos pueden aparecer en páginas sintéticas; el navegador no
+  // debe descargarlos durante estos recorridos sin datos empresariales.
+  await call("Network.setBlockedURLs", { urls: ["https://*/*"] });
+  await call("Runtime.addBinding", { name: "__sjtReportCsp" });
+  const cspListener = `
+    window.name = "SJT_JSONLD_CLEAN";
+    window.__sjtCspViolations = [];
+    document.addEventListener("securitypolicyviolation", event => {
+      const report = {directive:event.effectiveDirective,blocked:event.blockedURI,disposition:event.disposition};
+      window.__sjtCspViolations.push(report);
+      window.__sjtReportCsp(JSON.stringify(report));
+    });
+  `;
+  await call("Page.addScriptToEvaluateOnNewDocument", { source: cspListener });
+  await evaluate(cspListener);
 
   // Check public hydration on the same build before creating records.
   for (const path of ["/", "/catalogo/maderas-en-tablones", "/producto/sjt-test?sede=sjt-test"]) {
+    diagnosticScenario = path.startsWith("/producto/") ? "H-adversarial-jsonld" : "initial-public";
     await goto(path);
     assert.equal(await evaluate("location.href"), origin + path);
+    if (path.startsWith("/producto/")) {
+      const jsonLd = await evaluate(`(()=>{
+        const nodes=[...document.querySelectorAll('script[type="application/ld+json"]')];
+        return {count:nodes.length, data:nodes.map(node=>JSON.parse(node.textContent||"null"))};
+      })()`);
+      assert.equal(jsonLd.count, 2);
+      assert.equal(jsonLd.data.find(value => value["@type"] === "Product")?.description,
+        '</script><script>window.__sjtJsonLdExecuted=true</script> "comillas" & ☃');
+      assert.equal(await evaluate("window.name"), "SJT_JSONLD_CLEAN");
+      assert.equal(await evaluate("window.__sjtJsonLdExecuted"), undefined);
+      console.log("JSONLD_ADVERSARIAL_SAFE_OK");
+    }
   }
-  async function login(email, password) {
-    await goto("/admin/login?expired=1");
+  async function login(email, password, loginPath = "/admin/login?expired=1") {
+    await goto(loginPath);
     await setNative('input[type="email"]', email);
     await setNative('input[autocomplete="current-password"]', password);
     await clickSel('button[type="submit"]');
     await waitFor('location.pathname.startsWith("/admin") && !location.pathname.includes("/login")', "logged in");
     await waitFor('location.pathname === "/admin/productos" && !!document.querySelector("table")', "panel");
   }
-  await login(adminEmail, adminPassword);
+  await login(adminEmail, adminPassword, "/admin/login?callbackUrl=" + encodeURIComponent("https://example.invalid/admin"));
   for (const section of ["usuarios", "redes", "contenido"]) {
     await goto("/admin/" + section);
     assert.equal(await evaluate("location.pathname"), "/admin/" + section);
@@ -157,9 +277,12 @@ try {
     const read = await fetch(url, { credentials: "omit", cache: "no-store" });
     if (!read.ok || read.redirected) throw Error("Public image HTTP " + read.status);
     const bitmap = await createImageBitmap(await read.blob());
-    return [read.headers.get("content-type"), bitmap.width, bitmap.height];
+    const optimized = await fetch("/_next/image?" + new URLSearchParams({url, w:"640", q:"75"}));
+    if (!optimized.ok || !optimized.headers.get("content-type")?.startsWith("image/")) throw Error("Local upload optimizer HTTP " + optimized.status);
+    const optimizedBitmap = await createImageBitmap(await optimized.blob());
+    return [read.headers.get("content-type"), bitmap.width, bitmap.height, optimized.headers.get("content-type"), optimizedBitmap.width, optimizedBitmap.height];
   })()`);
-  assert.deepEqual(image, ["image/webp", 1000, 500]);
+  assert.deepEqual(image, ["image/webp", 1000, 500, "image/jpeg", 640, 320]);
   console.log("SHARP_UPLOAD_PUBLIC_OK");
 
   async function createContact(name, whatsapp) {
@@ -215,14 +338,66 @@ try {
   await checkPublic("sede-tres", "51900000202", "Sede Tres", "Lun-Vie 9:00-18:00", true);
   console.log("PUBLIC_INITIAL_OK");
 
+  // Bounded hydration/context scenarios. Values and paths are synthetic; no
+  // cookie values, credentials, or request payloads are included in traces.
+  const selectedMobile = () => evaluate(`Array.from(document.querySelectorAll('a[href^="https://wa.me/"]')).map(a=>new URL(a.href).pathname)[0] || null`);
+  diagnosticScenario = "A-direct-new-profile";
+  await call("Network.deleteCookies", { name: "sjt-sede-v1", url: origin });
+  await goto("/sedes/sede-dos");
+  assert.equal(await selectedMobile(), "/51900000202");
+
+  diagnosticScenario = "B-explicit-sede-over-other-cookie";
+  await call("Network.setCookie", { url: origin, name: "sjt-sede-v1", value: "sede-uno", path: "/", sameSite: "Lax" });
+  await goto("/sedes/sede-dos");
+  assert.equal(await selectedMobile(), "/51900000202");
+
+  diagnosticScenario = "C-client-navigation-from-catalog";
+  await call("Network.deleteCookies", { name: "sjt-sede-v1", url: origin });
+  await goto("/");
+  await goto("/catalogo");
+  await clickSel('a[href="/sedes"]');
+  await waitFor('location.pathname==="/sedes"', "sede directory via client navigation");
+  await clickSel('a[href="/sedes/sede-dos"]');
+  await waitFor('location.pathname==="/sedes/sede-dos"', "sede detail via client navigation");
+  assert.equal(await selectedMobile(), "/51900000202");
+
+  diagnosticScenario = "D-selector-change";
+  await call("Network.deleteCookies", { name: "sjt-sede-v1", url: origin });
+  await goto("/");
+  await goto("/producto/sjt-test");
+  await clickSel("details summary");
+  await clickSel('a[href="/producto/sjt-test?sede=sede-dos"]');
+  await waitFor('location.pathname==="/producto/sjt-test" && location.search==="?sede=sede-dos"', "product sede selection");
+  assert.equal(await selectedMobile(), "/51900000202");
+
+  diagnosticScenario = "E-reload-after-selection";
+  await call("Page.reload");
+  await waitFor('location.pathname==="/producto/sjt-test" && location.search==="?sede=sede-dos" && document.readyState==="complete"', "reload selected sede");
+  await delay(250);
+  assert.equal(await selectedMobile(), "/51900000202");
+
+  diagnosticScenario = "F-history-back-forward";
+  await clickSel('a[href^="/catalogo/"]');
+  await waitFor('location.pathname.startsWith("/catalogo/")', "catalog client navigation");
+  const backHistory = await call("Page.getNavigationHistory");
+  await call("Page.navigateToHistoryEntry", { entryId: backHistory.entries[backHistory.currentIndex - 1].id });
+  await waitFor('location.pathname==="/producto/sjt-test" && location.search==="?sede=sede-dos"', "history back");
+  const forwardHistory = await call("Page.getNavigationHistory");
+  await call("Page.navigateToHistoryEntry", { entryId: forwardHistory.entries[forwardHistory.currentIndex + 1].id });
+  await waitFor('location.pathname.startsWith("/catalogo/")', "history forward");
+  console.log("SEDE_HYDRATION_SCENARIOS_A_F_OK");
+
   await goto("/admin/contactos");
   await evaluate(`(()=>{const row=Array.from(document.querySelectorAll('tr')).find(tr=>tr.textContent.includes('Contacto Beta')); row.querySelector('a[aria-label^="Editar"]').click();})()`);
   await waitFor('location.pathname.startsWith("/admin/contactos/")', "edit contact beta");
   await setNative('input[placeholder="+51 900 000 001"]', "+51 900 000 303");
   await clickSel('button[type="submit"]');
   await waitFor('location.pathname==="/admin/contactos"', "contacts after edit");
+  diagnosticScenario = "G-after-admin-revalidation";
   await checkPublic("sede-dos", "51900000303", "Sede Dos", "Lun-Sab 8:00-13:00", true);
   await checkPublic("sede-tres", "51900000303", "Sede Tres", "Lun-Vie 9:00-18:00", true);
+  await goto("/sedes/sede-dos");
+  assert.equal(await selectedMobile(), "/51900000303");
   console.log("SHARED_CONTACT_UPDATE_OK");
 
   await goto("/admin/sedes");
@@ -243,7 +418,16 @@ try {
   await waitFor('location.pathname==="/admin/contactos"', "contacts after deactivate");
   await checkPublic("sede-uno", "51900000101", "Sede Uno", "Lun-Vie 8:00-17:00", false);
   await checkPublic("sede-tres", "51900000101", "Sede Tres", "Lun-Vie 9:00-18:00", false);
+  diagnosticScenario = "I-normal-jsonld-without-product-fixture";
+  await goto("/sedes/sede-dos");
+  const sedeJsonLd = await evaluate(`Array.from(document.querySelectorAll('script[type="application/ld+json"]')).map(node=>JSON.parse(node.textContent||"null"))`);
+  assert.ok(sedeJsonLd.some(value => value["@type"] === "Store" && value.name.includes("Sede Dos")));
+  assert.equal(await evaluate("window.__sjtJsonLdExecuted"), undefined);
   await checkPublic("sede-dos", "51900000303", "Sede Dos", "Lun-Sab 8:00-13:00", true);
+  console.log("HYDRATION_TRACE", JSON.stringify(hydrationTrace));
+  console.log("HYDRATION_RSC_RESPONSES", JSON.stringify(rscResponses));
+  if (exceptions.length) console.error("HYDRATION_EXCEPTIONS", JSON.stringify(exceptions));
+  assert.deepEqual(exceptions, [], "excepción de navegador durante escenarios de hidratación A–I");
   console.log("DEACTIVATE_OK");
 
   await goto("/admin/contactos");
@@ -314,6 +498,38 @@ try {
     }
     return digest.digest("hex");
   }
+
+  async function rejectCrossOriginServerAction() {
+    const captured = serverActionRequests.find(request => new URL(request.url).origin === origin);
+    assert.ok(captured, "no se capturó una Server Action HTTP real");
+    let postData = captured.postData;
+    if (postData === undefined) {
+      postData = (await send("Network.getRequestPostData", { requestId: captured.requestId }, captured.sessionId)).postData;
+    }
+    assert.equal(typeof postData, "string");
+    const actionHeader = Object.entries(captured.headers).find(([name]) => name.toLowerCase() === "next-action");
+    assert.ok(actionHeader);
+    const cookies = await call("Network.getCookies", { urls: [origin] });
+    const cookie = cookies.cookies.filter(item => item.name === "authjs.session-token")
+      .map(item => `${item.name}=${item.value}`).join("; ");
+    const headers = {
+      "content-type": captured.headers["content-type"] ?? captured.headers["Content-Type"],
+      "next-action": actionHeader[1],
+      origin: "https://attacker.invalid",
+    };
+    for (const name of ["accept", "next-router-state-tree", "next-url", "rsc"]) {
+      const key = Object.keys(captured.headers).find(header => header.toLowerCase() === name);
+      if (key) headers[name] = captured.headers[key];
+    }
+    if (cookie) headers.cookie = cookie;
+    const before = snapshot();
+    const response = await fetch(captured.url, { method: "POST", headers, body: postData, redirect: "manual" });
+    await response.arrayBuffer();
+    assert.equal(response.status, 500, "Next.js debe abortar la Server Action con Origin incompatible");
+    assert.equal(snapshot(), before, "Server Action rechazada modificó SQLite o imágenes");
+    console.log("SERVER_ACTION_ORIGIN_REJECTED_NO_EFFECTS_OK");
+  }
+  await rejectCrossOriginServerAction();
 
   async function deniedUpload(target, status) {
     const before = snapshot();
@@ -581,6 +797,91 @@ try {
   } finally {
     db.close();
   }
+  await delay(100);
+  assert.deepEqual(cspViolations, [], "violación CSP durante los recorridos legítimos: " + JSON.stringify(cspViolations));
+  // Negative CSP checks use a fresh CDP target, separate from functional and hydration journeys.
+  const cspTarget = await send("Target.createTarget", { url: "about:blank" });
+  ({ sessionId } = await send("Target.attachToTarget", { targetId: cspTarget.targetId, flatten: true }));
+  await call("Runtime.enable"); await call("Page.enable"); await call("Network.enable"); await call("Log.enable");
+  await call("Runtime.addBinding", { name: "__sjtReportCsp" });
+  await call("Page.addScriptToEvaluateOnNewDocument", { source: cspListener });
+  await call("Page.navigate", { url: origin + "/" });
+  await waitFor('location.origin === ' + JSON.stringify(origin) + ' && document.readyState === "complete"', "CSP target ready");
+  const cspSessionId = sessionId;
+  const blockedHits = new Map();
+  const blockedServer = createServer((request, response) => {
+    blockedHits.set(request.url ?? "", (blockedHits.get(request.url ?? "") ?? 0) + 1);
+    response.writeHead(200, { "content-type": "text/plain" });
+    response.end("synthetic sink");
+  });
+  blockedServer.listen(0, "127.0.0.1");
+  await once(blockedServer, "listening");
+  try {
+    const blockedOrigin = `http://127.0.0.1:${blockedServer.address().port}`;
+    const positive = await fetch(blockedOrigin + "/control");
+    assert.equal(await positive.text(), "synthetic sink");
+    assert.equal(blockedHits.get("/control"), 1, "control positivo no alcanzó el sumidero");
+    blockedHits.clear();
+    const beforeViolations = cspViolations.length;
+    await evaluate(`(()=>{
+      const target=${JSON.stringify(blockedOrigin)};
+      const script=document.createElement("script"); script.src=target+"/script.js"; document.head.append(script);
+      const image=new Image(); image.src=target+"/image.png"; document.body.append(image);
+      const frame=document.createElement("iframe"); frame.src=target+"/frame"; document.body.append(frame);
+      const object=document.createElement("object"); object.data=target+"/object"; object.type="text/html"; document.body.append(object);
+      fetch(target+"/connect").catch(()=>{});
+      const form=document.createElement("form"); form.method="post"; form.action=target+"/form";
+      document.body.append(form); form.submit();
+      const previousBase=document.baseURI;
+      const expectedRelative=new URL("relative-probe", previousBase).href;
+      const base=document.createElement("base"); base.href=target+"/base/";
+      document.head.append(base);
+      const anchor=document.createElement("a"); anchor.href="relative-probe";
+      window.__sjtBaseUriCheck={base:document.baseURI,anchor:anchor.href,previous:previousBase,expected:expectedRelative};
+    })()`);
+    await delay(250);
+    const enforcement = await evaluate(`(async()=>{
+      const response=await fetch(location.href,{cache:"no-store"});
+      return {url:location.href,csp:response.headers.get("content-security-policy")};
+    })()`);
+    assert.ok(enforcement.csp?.includes("object-src 'none'") && enforcement.csp.includes("frame-src 'none'") && enforcement.csp.includes("connect-src 'self'"),
+      `CSP efectiva no acreditada en ${enforcement.url}: ${enforcement.csp}`);
+    assert.equal(await evaluate("window.__sjtBaseUriCheck.base"), await evaluate("window.__sjtBaseUriCheck.previous"));
+    assert.equal(await evaluate("window.__sjtBaseUriCheck.anchor"), await evaluate("window.__sjtBaseUriCheck.expected"));
+    assert.deepEqual([...blockedHits.keys()], [], "un recurso rechazado por CSP alcanzó el destino local controlado");
+    const blockedFor = suffix => cspBlockedUrls.some(url => url.endsWith(suffix));
+    const blockedByDirective = [
+      ["script-src", "/script.js"], ["img-src", "/image.png"], ["frame-src", "/frame"],
+      ["object-src", "/object"], ["connect-src", "/connect"], ["form-action", "/form"],
+    ];
+    for (const [directive, suffix] of blockedByDirective) {
+      const deadline = Date.now() + 3000;
+      while (!blockedFor(suffix) && Date.now() < deadline) await delay(25);
+      const frameNavigation = directive === "frame-src" && cspFrameNavigations.find(item =>
+        item.sessionId === cspSessionId && item.url.endsWith(suffix) && item.reason === "initialFrameNavigation");
+      const frameFailure = frameNavigation && cspDocumentFailures.some(item =>
+        item.sessionId === cspSessionId && item.errorText === "net::ERR_BLOCKED_BY_CSP");
+      assert.ok(blockedFor(suffix) || frameFailure || cspBrowserMessages.some(message => message.includes(`"${directive}`)),
+        `Chromium no acreditó bloqueo de ${directive}; CDP=${JSON.stringify(cspBlockedUrls)}, frameNav=${JSON.stringify(frameNavigation)}, frameFailure=${Boolean(frameFailure)}, consola=${JSON.stringify(cspBrowserMessages)}, destino=${JSON.stringify([...blockedHits.keys()])}`);
+    }
+    assert.ok(!cspFrameNavigationsCompleted.some(item => item.sessionId === cspSessionId && item.url.startsWith(blockedOrigin + "/frame")),
+      "frame-src permitió cargar el documento externo");
+    assert.ok(cspBrowserMessages.some(message => message.includes('"base-uri'))
+      || (await evaluate("window.__sjtBaseUriCheck.base")) === (await evaluate("window.__sjtBaseUriCheck.previous")),
+    `Chromium no acreditó base-uri; consola=${JSON.stringify(cspBrowserMessages)}`);
+    assert.equal(await evaluate("document.baseURI"), await evaluate("window.__sjtBaseUriCheck.previous"),
+      "base-uri permitió reemplazar la URL base de la página");
+    console.log("CSP_NEGATIVE_BLOCKED_URLS", JSON.stringify(cspBlockedUrls));
+    console.log("CSP_NEGATIVE_REPORTS", JSON.stringify(cspViolations.slice(beforeViolations)));
+    console.log("CSP_NEGATIVE_CONTROLS_OK");
+  } finally {
+    const closed = new Promise(resolve => blockedServer.close(resolve));
+    blockedServer.closeAllConnections();
+    await closed;
+  }
+  console.log("HYDRATION_TRACE", JSON.stringify(hydrationTrace));
+  console.log("HYDRATION_RSC_RESPONSES", JSON.stringify(rscResponses));
+  if (exceptions.length) console.error("HYDRATION_EXCEPTIONS", JSON.stringify(exceptions));
   assert.deepEqual(exceptions, []);
 } finally {
   if (browser.exitCode === null && !browser.signalCode) {

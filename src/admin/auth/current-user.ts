@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/admin/auth/auth";
 import { prisma } from "@/shared/lib/prisma";
 import type { Rol } from "@prisma/client";
+import { reportApplicationFailure } from "@/admin/lib/action-observability";
 
 export interface CurrentUser {
   id: string;
@@ -35,7 +36,7 @@ export async function getAuthState(): Promise<AuthState> {
     where: { id },
     select: { sessionVersion: true, id: true, nombre: true, email: true, activo: true, rol: true },
   }).catch(() => {
-    console.error("AUTH_STATE_LOOKUP_FAILED");
+    reportApplicationFailure("auth.lookup");
     return null;
   });
   if (!user || user.sessionVersion !== version || user.id !== id || user.activo !== true ||

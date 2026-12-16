@@ -1,6 +1,8 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { clientIP, ipMode } from "./client-ip";
 import { loginEmail } from "./policy";
+import { securityEvents, sharedSecurityEvents } from "./security-events";
+export { securityEvents } from "./security-events";
 
 const minute = 60_000;
 const concurrent = 4;
@@ -16,32 +18,6 @@ type Scope = keyof typeof policy;
 type Entry = { times: number[]; pending: number };
 type Limit = { scope: Scope; capacity: boolean; wait: number };
 type HeaderSource = Pick<Headers, "get">;
-type EventName = "abuse_limit_reached" | "abuse_capacity_reached" | "proxy_identity_invalid" |
-  "abuse_config_invalid" | "credentials_rejected" | "image_rejected" | "image_failure";
-type EventScope = Scope | "login.concurrent" | "login" | "upload" | "configuration" |
-  "image.request" | "image.disconnected" | "image.reading" | "image.size" | "image.format" |
-  "image.invalid" | "image.geometry" | "image.processing" | "image.busy" | "image.storage" | "image.delivery";
-
-export function securityEvents(clock = () => performance.now(), emit = (line: string) => console.warn(line)) {
-  const details: number[] = [];
-  let suppressed = 0, lastSummary = -Infinity;
-  return (event: EventName, scope: EventScope) => {
-    const now = clock();
-    while (details.length && details[0] <= now - minute) details.shift();
-    if (suppressed && now - lastSummary >= minute) {
-      lastSummary = now;
-      emit(JSON.stringify({ event: "abuse_events_suppressed", count: suppressed }));
-      suppressed = 0;
-    }
-    if (details.length >= 30) {
-      suppressed = Math.min(suppressed + 1, Number.MAX_SAFE_INTEGER);
-      return;
-    }
-    details.push(now);
-    emit(JSON.stringify({ event, scope }));
-  };
-}
-
 // El orden de inserción sigue la última marca completada. Las reservas
 // pendientes no caducan y nunca se expulsan para admitir otra clave.
 export class WindowBudget {
@@ -188,7 +164,7 @@ const slot = Symbol.for("sjt.admin.abuse.v1");
 type State = { protection?: ReturnType<typeof createProtection>; event: ReturnType<typeof securityEvents> };
 const registry = globalThis as typeof globalThis & { [slot]: State };
 export function protection() {
-  const state = registry[slot] ??= { event: securityEvents() };
+  const state = registry[slot] ??= { event: sharedSecurityEvents() };
   if (!state.protection) {
     try {
       state.protection = createProtection(ipMode(), () => performance.now(), state.event);

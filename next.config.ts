@@ -11,33 +11,28 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
           {
             key: "Content-Security-Policy",
             value: [
               "default-src 'self'",
-              "img-src 'self' https: data:",
+              "img-src 'self' https://images.unsplash.com https://lh3.googleusercontent.com",
               "script-src 'self' 'unsafe-inline'",
               "style-src 'self' 'unsafe-inline'",
-              "frame-ancestors 'none'",
+              "font-src 'self'",
+              "connect-src 'self'",
+              "object-src 'none'",
               "base-uri 'self'",
+              "frame-src 'none'",
+              "frame-ancestors 'none'",
+              "form-action 'self'",
             ].join("; "),
           },
         ],
       },
     ];
   },
-  images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "lh3.googleusercontent.com",
-      },
-      {
-        protocol: "https",
-        hostname: "images.unsplash.com",
-      },
-    ],
-  },
+  images: { remotePatterns: [] },
 };
 
 export default nextConfig;

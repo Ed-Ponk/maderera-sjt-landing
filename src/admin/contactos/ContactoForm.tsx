@@ -73,9 +73,9 @@ export function ContactoForm({ initial, contactoId }: ContactoFormProps) {
 
     const payload: ContactoFormValues = {
       ...state,
-      nombre: state.nombre.trim(),
+      nombre: state.nombre,
       whatsapp: state.whatsapp.trim(),
-      cargo: state.cargo.trim() === "" ? null : state.cargo.trim(),
+      cargo: state.cargo,
     };
 
     try {
@@ -111,6 +111,7 @@ export function ContactoForm({ initial, contactoId }: ContactoFormProps) {
       <Field label="Nombre" error={fieldErrors.nombre?.[0]}>
         <input
           required
+          maxLength={200}
           value={state.nombre}
           onChange={(e) => set("nombre", e.target.value)}
           placeholder="Ej: Ventas Talara"
@@ -134,6 +135,7 @@ export function ContactoForm({ initial, contactoId }: ContactoFormProps) {
 
       <Field label="Cargo (opcional)" error={fieldErrors.cargo?.[0]}>
         <input
+          maxLength={150}
           value={state.cargo}
           onChange={(e) => set("cargo", e.target.value)}
           placeholder="Ej: Ventas"

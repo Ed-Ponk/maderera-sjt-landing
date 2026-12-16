@@ -143,3 +143,15 @@ it("eventos y resúmenes acotados con campos cerrados",async()=>{
   }
   console.log("SECURITY_LOG_REDACTION_OK");
 });
+
+it("la excepción del emisor no cambia el presupuesto ni escapa al control de seguridad", () => {
+  let now = 0;
+  let calls = 0;
+  const event = securityEvents(() => now, () => { calls++; throw new Error("fixture secret"); });
+  assert.doesNotThrow(() => { for (let i = 0; i < 100; i++) event("credentials_rejected", "login"); });
+  assert.equal(calls, 31); // 30 detalles y el resumen limitado de supresión
+  now = 60_000;
+  assert.doesNotThrow(() => event("abuse_limit_reached", "login.global"));
+  assert.equal(calls, 33); // resumen al abrir la nueva ventana y un detalle
+  console.log("SECURITY_EMITTER_FAILURE_ISOLATED_OK");
+});

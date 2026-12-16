@@ -1,6 +1,8 @@
 import { validVersion } from "./policy";
 import type { NextAuthConfig } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
+import { safeAdminRedirectPath } from "@/shared/lib/url-policy";
+import { sharedSecurityEvents } from "./security-events";
 
 /**
  * Configuración de Auth.js. Edge-safe: NO importa prisma/bcrypt en top-level.
@@ -12,7 +14,7 @@ export const authConfig: NextAuthConfig = {
     error(error) {
       // Nunca registrar el cuerpo del callback ni su causa interna.
       if ("type" in error && error.type === "CredentialsSignin") return;
-      console.error("Auth.js", error instanceof Error ? error.name : "AuthError");
+      sharedSecurityEvents()("application_failure", "framework.auth");
     },
   },
   pages: {
@@ -42,6 +44,17 @@ export const authConfig: NextAuthConfig = {
     }),
   ],
   callbacks: {
+    redirect({ url, baseUrl }) {
+      try {
+        const base = new URL(baseUrl);
+        const destination = new URL(url, base);
+        if (destination.origin !== base.origin) return `${base.origin}/admin/productos`;
+        const path = safeAdminRedirectPath(destination.pathname + destination.search + destination.hash);
+        return path ? `${base.origin}${path}` : `${base.origin}/admin/productos`;
+      } catch {
+        return `${baseUrl.replace(/\/$/u, "")}/admin/productos`;
+      }
+    },
     authorized() {
       return true;
     },

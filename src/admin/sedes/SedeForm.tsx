@@ -80,8 +80,8 @@ export function SedeForm({ contacts, initial, sedeId }: SedeFormProps) {
 
     const payload: SedeFormValues = {
       ...state,
-      nombre: state.nombre.trim(),
-      direccion: state.direccion.trim(),
+      nombre: state.nombre,
+      direccion: state.direccion,
       contactoId: state.contactoId || null,
       horario: state.horario.trim() || null,
       telefono: state.telefono.trim(),
@@ -120,6 +120,7 @@ export function SedeForm({ contacts, initial, sedeId }: SedeFormProps) {
       <Field label="Nombre de la sede" error={fieldErrors.nombre?.[0]}>
         <input
           required
+          maxLength={200}
           value={state.nombre}
           onChange={(e) => set("nombre", e.target.value)}
           placeholder="Ej: Talara"
@@ -130,6 +131,7 @@ export function SedeForm({ contacts, initial, sedeId }: SedeFormProps) {
       <Field label="Dirección" error={fieldErrors.direccion?.[0]}>
         <input
           required
+          maxLength={500}
           value={state.direccion}
           onChange={(e) => set("direccion", e.target.value)}
           className={inputCls}

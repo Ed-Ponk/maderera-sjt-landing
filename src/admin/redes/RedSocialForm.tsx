@@ -6,6 +6,7 @@ import { createRedSocial, updateRedSocial, type RedSocialActionResult } from "./
 import type { RedSocialFormValues, RedSocialFormFieldErrors } from "./schema";
 import { ICONOS_REDES } from "./schema";
 import { useModalClose } from "@/admin/ui/Modal";
+import { isSafeSocialUrl } from "@/shared/lib/url-policy";
 
 interface RedSocialFormProps {
   initial?: RedSocialFormValues;
@@ -74,11 +75,10 @@ export function RedSocialForm({ initial, redSocialId }: RedSocialFormProps) {
     setFieldErrors({});
     setServerMessage(null);
 
-    const payload: RedSocialFormValues = {
+    const payload = {
       ...state,
-      nombre: state.nombre.trim(),
-      url: state.url.trim(),
-      orden: Number(state.orden || 0),
+      nombre: state.nombre,
+      url: state.url,
     };
 
     try {
@@ -114,6 +114,7 @@ export function RedSocialForm({ initial, redSocialId }: RedSocialFormProps) {
       <Field label="Nombre" error={fieldErrors.nombre?.[0]}>
         <input
           required
+          maxLength={100}
           value={state.nombre}
           onChange={(e) => set("nombre", e.target.value)}
           placeholder="Ej: Maderera San Judas Tadeo"
@@ -128,11 +129,15 @@ export function RedSocialForm({ initial, redSocialId }: RedSocialFormProps) {
       >
         <input
           required
+          maxLength={redSocialId ? undefined : 2048}
           value={state.url}
           onChange={(e) => set("url", e.target.value)}
           placeholder="https://facebook.com/madererasjt"
           className={inputCls}
         />
+        {redSocialId && !isSafeSocialUrl(state.url) && (
+          <span className="text-sm text-on-surface-variant">Esta URL histórica se conservará si no la cambias. Para reemplazarla, ingresa una URL HTTPS válida.</span>
+        )}
       </Field>
 
       <Field label="Icono" error={fieldErrors.icono?.[0]}>
@@ -141,6 +146,9 @@ export function RedSocialForm({ initial, redSocialId }: RedSocialFormProps) {
           onChange={(e) => set("icono", e.target.value)}
           className={inputCls}
         >
+          {redSocialId && !ICONOS_REDES.some((icon) => icon.value === state.icono) && (
+            <option value={state.icono}>Icono histórico ({state.icono})</option>
+          )}
           {ICONOS_REDES.map((i) => (
             <option key={i.value} value={i.value}>
               {i.label}
@@ -153,6 +161,7 @@ export function RedSocialForm({ initial, redSocialId }: RedSocialFormProps) {
         <input
           type="number"
           min={0}
+          max={2147483647}
           value={state.orden}
           onChange={(e) => set("orden", e.target.value)}
           className={inputCls}

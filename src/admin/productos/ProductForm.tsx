@@ -129,15 +129,18 @@ export function ProductForm({
 
     const payload: ProductoFormValues = {
       ...state,
+      estadosPorSede: Object.fromEntries(Object.entries(state.estadosPorSede).filter(
+        ([sedeId, estado]) => (initial?.estadosPorSede?.[sedeId] ?? "SIN_REGISTRO") !== estado &&
+          (productoId === undefined ? estado !== "SIN_REGISTRO" : true)
+      )),
       destacado: state.destacado,
-      tipoMadera: state.tipoMadera.trim() === "" ? null : state.tipoMadera,
-      densidad: state.densidad.trim() === "" ? null : state.densidad,
-      humedad: state.humedad.trim() === "" ? null : state.humedad,
+      tipoMadera: state.tipoMadera,
+      densidad: state.densidad,
+      humedad: state.humedad,
       espesorMm: state.espesorMm === "" ? null : Number(state.espesorMm),
       anchoMm: state.anchoMm === "" ? null : Number(state.anchoMm),
       largoMm: state.largoMm === "" ? null : Number(state.largoMm),
-      medidasDisplay:
-        state.medidasDisplay.trim() === "" ? null : state.medidasDisplay,
+      medidasDisplay: state.medidasDisplay,
     };
 
     try {
@@ -175,6 +178,7 @@ export function ProductForm({
           <Field label="Nombre" error={fieldErrors.nombre?.[0]}>
             <input
               required
+              maxLength={200}
               value={state.nombre}
               onChange={(e) => set("nombre", e.target.value)}
               className={inputCls}
@@ -205,6 +209,7 @@ export function ProductForm({
       <Field label="Descripción" error={fieldErrors.descripcion?.[0]}>
         <textarea
           required
+          maxLength={2000}
           rows={3}
           value={state.descripcion}
           onChange={(e) => set("descripcion", e.target.value)}
@@ -258,6 +263,7 @@ export function ProductForm({
           {!esTableroProcesado && (
             <Field label="Especie (tipo de madera)" error={fieldErrors.tipoMadera?.[0]}>
               <input
+                maxLength={150}
                 value={state.tipoMadera}
                 onChange={(e) => set("tipoMadera", e.target.value)}
                 placeholder="Ej: Cachimbo"
@@ -267,6 +273,7 @@ export function ProductForm({
           )}
           <Field label="Densidad">
             <input
+              maxLength={100}
               value={state.densidad}
               onChange={(e) => set("densidad", e.target.value)}
               placeholder="Ej: 0.68 g/cm³"
@@ -275,6 +282,7 @@ export function ProductForm({
           </Field>
           <Field label="Humedad">
             <input
+              maxLength={100}
               value={state.humedad}
               onChange={(e) => set("humedad", e.target.value)}
               placeholder="Ej: 12% - 15%"
@@ -321,6 +329,7 @@ export function ProductForm({
 
         <Field label="Medidas legibles (opcional)">
           <input
+            maxLength={200}
             value={state.medidasDisplay}
             onChange={(e) => set("medidasDisplay", e.target.value)}
             placeholder={'Ej: 2" x 8" x 10\''}

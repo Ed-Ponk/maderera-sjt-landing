@@ -34,7 +34,8 @@ const proxy = createServer((req,res) => {
   req.pipe(upstream);
 });
 const origin = await listen(proxy);
-process.env.AUTH_URL=origin;
+const configuredOrigin = process.env.NEXT_PUBLIC_SITE_URL;
+assert.ok(configuredOrigin);
 const app=next({dev:false,hostname:"127.0.0.1",port:backend.address().port});
 const now=performance.now.bind(performance);
 let offset=0;
@@ -42,7 +43,11 @@ Object.defineProperty(performance,"now",{configurable:true,value:()=>now()+offse
 try {
   await app.prepare();
   backend.on("request",app.getRequestHandler());
-  const upload = (base,headers={}) => fetch(base+"/api/uploads?target=productos",{method:"POST",headers});
+  const upload = (base,headers={}) => {
+    const merged=new Headers(headers);
+    merged.set("Origin",configuredOrigin);
+    return fetch(base+"/api/uploads?target=productos",{method:"POST",headers:merged});
+  };
   for (const headers of [[],[["X-SJT-Client-IP","192.0.2.1"],["X-SJT-Client-IP","192.0.2.2"]]]) {
     assert.equal((await upload(direct,headers)).status,503);
   }
@@ -65,7 +70,7 @@ try {
     const {csrfToken}=await csrf.json();
     const res=await fetch(base+"/api/auth/callback/credentials",{
       method:"POST",headers:{cookie,"X-Auth-Return-Redirect":"1"},
-      body:new URLSearchParams({csrfToken,email,password,callbackUrl:origin+"/admin/productos"})
+      body:new URLSearchParams({csrfToken,email,password,callbackUrl:configuredOrigin+"/admin/productos"})
     });
     const error=new URL((await res.json()).url).searchParams.get("error");
     const issued=res.headers.getSetCookie().some(c=>c.startsWith("authjs.session-token="));
@@ -74,6 +79,15 @@ try {
     return error;
   }
   const password=process.env.ADMIN_PASSWORD;
+  const csrfCheck=await fetch(origin+"/api/auth/csrf");
+  const csrfCookie=csrfCheck.headers.getSetCookie().map(c=>c.split(";")[0]).join("; ");
+  const rejectedCsrf=await fetch(origin+"/api/auth/callback/credentials",{
+    method:"POST",headers:{cookie:csrfCookie,"X-Auth-Return-Redirect":"1"},
+    body:new URLSearchParams({email:process.env.ADMIN_EMAIL,password,callbackUrl:configuredOrigin+"/admin/productos"})
+  });
+  assert.equal(rejectedCsrf.headers.getSetCookie().some(c=>c.startsWith("authjs.session-token=")),false);
+  await rejectedCsrf.arrayBuffer();
+  console.log("AUTH_CSRF_REJECTED_OK");
   assert.equal(await login(direct,password),"CredentialsSignin");
   assert.equal(await login(origin,password),null);
   for(let i=0;i<5;i++) assert.equal(await login(origin,randomUUID()),"CredentialsSignin");
@@ -115,7 +129,7 @@ try {
   console.log("LOGIN_HTTP_IP_OK SHARED_COMPILED_STATE_OK SHARED_LOG_BUDGET_OK");
 
   const endpoint=origin+"/api/uploads?target=productos";
-  const post=body=>fetch(endpoint,{method:"POST",headers:{cookie:sessionCookie},body});
+  const post=body=>fetch(endpoint,{method:"POST",headers:{Origin:configuredOrigin,cookie:sessionCookie},body});
   for(let i=0;i<20;i++) assert.equal((await post(new FormData())).status,400);
   const png=await sharp({create:{width:8,height:8,channels:3,background:"#406040"}}).png().toBuffer();
   const form=new FormData();
@@ -139,7 +153,7 @@ try {
   const multipart = "multipart/form-data; boundary="+boundary;
   const start = "--"+boundary+'\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\nContent-Type: image/png\r\n\r\n';
   const end = "\r\n--"+boundary+"--\r\n";
-  const headers = {cookie:sessionCookie,"content-type":multipart,"x-sjt-client-ip":"192.0.2.32"};
+  const headers = {origin:configuredOrigin, cookie:sessionCookie,"content-type":multipart,"x-sjt-client-ip":"192.0.2.32"};
   const slow = () => {
     const req=request(direct+"/api/uploads?target=productos",{method:"POST",headers});
     req.on("error",()=>{});

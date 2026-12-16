@@ -6,6 +6,7 @@ import { z } from "zod";
 import { prisma } from "@/shared/lib/prisma";
 import { requirePanelAccess } from "@/admin/auth/current-user";
 import { CONTENT_IMAGE_KEYS } from "./content";
+import { reportApplicationFailure, revalidateAfterCommit } from "@/admin/lib/action-observability";
 
 export type ContentActionResult =
   | { ok: true }
@@ -29,16 +30,18 @@ export async function updateSiteContent(
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Datos inválidos" };
   }
 
-  if (!await acceptsImage(parsed.data.value, "contenido")) return { ok: false, message: "Imagen inválida" };
+  try {
+    if (!await acceptsImage(parsed.data.value, "contenido")) return { ok: false, message: "Imagen inválida" };
+    await prisma.siteContent.upsert({
+      where: { key: parsed.data.key },
+      create: { key: parsed.data.key, value: parsed.data.value },
+      update: { value: parsed.data.value },
+    });
+  } catch {
+    reportApplicationFailure("admin.write");
+    return { ok: false, message: "No se pudo guardar el contenido. Inténtalo nuevamente." };
+  }
 
-  await prisma.siteContent.upsert({
-    where: { key: parsed.data.key },
-    create: { key: parsed.data.key, value: parsed.data.value },
-    update: { value: parsed.data.value },
-  });
-
-  revalidatePath("/");
-  revalidatePath("/nosotros");
-  revalidatePath("/admin/contenido");
+  revalidateAfterCommit(() => { revalidatePath("/"); revalidatePath("/nosotros"); revalidatePath("/admin/contenido"); });
   return { ok: true };
 }

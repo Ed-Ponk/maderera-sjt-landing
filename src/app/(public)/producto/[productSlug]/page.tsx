@@ -15,6 +15,7 @@ import { JsonLd } from "@/shared/components/JsonLd";
 import { MeasureTape } from "@/shared/components/visual/MeasureTape";
 import { ChevronRight, ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
+import { isExternalImage } from "@/admin/lib/image-reference";
 
 export const revalidate = 300;
 export const dynamicParams = true;
@@ -165,6 +166,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
             </span>
             {displayImage(producto.imagenUrl, "productos") ? <Image
               src={displayImage(producto.imagenUrl, "productos")}
+              unoptimized={isExternalImage(displayImage(producto.imagenUrl, "productos"))}
               alt={producto.nombre}
               fill
               sizes="(max-width: 1024px) 100vw, 50vw"

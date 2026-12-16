@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { PasswordInput } from "@/admin/ui/PasswordInput";
+import { safeAdminRedirectPath } from "@/shared/lib/url-policy";
 
 export function LoginForm() {
   const router = useRouter();
@@ -31,12 +32,11 @@ export function LoginForm() {
       return;
     }
 
-    const callbackUrl = searchParams.get("callbackUrl");
-    router.push(
-      callbackUrl && callbackUrl.startsWith("/admin")
-        ? callbackUrl
-        : "/admin/productos"
-    );
+    const callbackValues = searchParams.getAll("callbackUrl");
+    const callbackUrl = callbackValues.length === 1
+      ? safeAdminRedirectPath(callbackValues[0])
+      : null;
+    router.push(callbackUrl ?? "/admin/productos");
     router.refresh();
   }
 

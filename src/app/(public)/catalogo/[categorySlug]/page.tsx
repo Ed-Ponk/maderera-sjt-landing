@@ -11,6 +11,7 @@ import { publicDirectory, inventorySelect } from "@/shared/lib/directory";
 import { dimensions } from "@/shared/lib/commercial";
 import { toAbsoluteUrl } from "@/shared/lib/site-url";
 import { JsonLd } from "@/shared/components/JsonLd";
+import { singleSearchValue, validWoodFilter } from "@/shared/lib/catalog-filters";
 import type { Metadata } from "next";
 
 export const revalidate = 300;
@@ -26,14 +27,14 @@ export async function generateStaticParams() {
 interface PageProps {
   params: Promise<{ categorySlug: string }>;
   searchParams: Promise<{
-    sede?: string;
-    madera?: string;
-    espesorMin?: string;
-    espesorMax?: string;
-    anchoMin?: string;
-    anchoMax?: string;
-    largoMin?: string;
-    largoMax?: string;
+    sede?: string | string[];
+    madera?: string | string[];
+    espesorMin?: string | string[];
+    espesorMax?: string | string[];
+    anchoMin?: string | string[];
+    anchoMax?: string | string[];
+    largoMin?: string | string[];
+    largoMax?: string | string[];
   }>;
 }
 
@@ -73,15 +74,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function CategoryPage({ params, searchParams }: PageProps) {
   const { categorySlug } = await params;
-  const {
-    madera,
-    espesorMin,
-    espesorMax,
-    anchoMin,
-    anchoMax,
-    largoMin,
-    largoMax,
-  } = await searchParams;
+  const rawFilters = await searchParams;
 
   // 1. Obtener la Categoría de la BD
   const categoria = await prisma.categoria.findUnique({
@@ -93,15 +86,33 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
   }
 
   const { sedes } = await publicDirectory();
-  const espesorMm = dimensions(espesorMin, espesorMax);
-  const anchoMm = dimensions(anchoMin, anchoMax);
-  const largoMm = dimensions(largoMin, largoMax);
-  if (espesorMm === null || anchoMm === null || largoMm === null ||
-      (madera !== undefined && (typeof madera !== "string" || madera.length > 100))) {
+  const parsed = Object.fromEntries(
+    ["sede", "madera", "espesorMin", "espesorMax", "anchoMin", "anchoMax", "largoMin", "largoMax"]
+      .map((key) => [key, singleSearchValue(rawFilters[key as keyof typeof rawFilters])])
+  );
+  if (Object.values(parsed).some((value) => !value.valid)) {
     return <main className="p-8">Filtros inválidos. <a href={"/catalogo/" + categoria.slug}>Limpiar filtros</a></main>;
   }
+
+  const filter = (key: string) => (parsed[key] as { valid: true; value: string | undefined }).value;
+  const maderaValue = filter("madera");
+  const espesorMm = dimensions(filter("espesorMin"), filter("espesorMax"));
+  const anchoMm = dimensions(filter("anchoMin"), filter("anchoMax"));
+  const largoMm = dimensions(filter("largoMin"), filter("largoMax"));
+
+  if (espesorMm === null || anchoMm === null || largoMm === null || !validWoodFilter(maderaValue)) {
+    return <main className="p-8">Filtros inválidos. <a href={"/catalogo/" + categoria.slug}>Limpiar filtros</a></main>;
+  }
+
+  const maderasRaw = await prisma.producto.findMany({
+    where: { categoriaId: categoria.id, tipoMadera: { not: null } },
+    select: { tipoMadera: true },
+    distinct: ["tipoMadera"],
+  });
+  const maderasDisponibles = maderasRaw.map((p) => p.tipoMadera).filter((m): m is string => Boolean(m));
+
   const where: Prisma.ProductoWhereInput = {
-    categoriaId: categoria.id, tipoMadera: madera || undefined, espesorMm, anchoMm, largoMm,
+    categoriaId: categoria.id, tipoMadera: maderaValue || undefined, espesorMm, anchoMm, largoMm,
   };
 
   // 4. Ejecutar la consulta de productos con Prisma incluyendo sedes filtradas
@@ -113,20 +124,6 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
     },
     orderBy: { nombre: "asc" },
   });
-
-  // 5. Obtener los tipos de madera distintos directamente de la BD para la categoría actual
-  const maderasRaw = await prisma.producto.findMany({
-    where: {
-      categoriaId: categoria.id,
-      tipoMadera: { not: null },
-    },
-    select: { tipoMadera: true },
-    distinct: ["tipoMadera"],
-  });
-
-  const maderasDisponibles = maderasRaw
-    .map((p) => p.tipoMadera)
-    .filter((m): m is string => Boolean(m));
 
   // Mapear productos a formato plano
   const productos = productosBD.map((p) => ({

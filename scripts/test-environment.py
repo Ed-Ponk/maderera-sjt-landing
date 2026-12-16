@@ -23,7 +23,7 @@ def check(condition, message):
 
 FILES = ("package.json", "tsconfig.json", "prisma/schema.prisma", "prisma/seed.ts",
          "scripts/backup-db.sh", "scripts/backup.ts", "src/shared/lib/prisma.ts",
-         "src/shared/lib/storage.ts", "src/shared/lib/utils.ts", "src/admin/lib/images.ts", "src/admin/lib/image-input.ts", "src/admin/lib/image-reference.ts",
+         "src/shared/lib/storage.ts", "src/shared/lib/utils.ts", "src/shared/lib/url-policy.ts", "src/admin/lib/images.ts", "src/admin/lib/image-input.ts", "src/admin/lib/image-reference.ts",
          "src/admin/auth/password.ts", "src/admin/auth/policy.ts")
 PACKAGES = ("prisma", "@prisma/client", "sharp", "tsx", "clsx", "tailwind-merge", "bcryptjs")
 

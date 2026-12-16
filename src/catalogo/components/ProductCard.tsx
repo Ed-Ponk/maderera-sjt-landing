@@ -8,6 +8,7 @@ import { SpecStrip } from "./SpecStrip";
 import { availability, labels, type Availability } from "@/shared/lib/commercial";
 import { ProductDetailCTA } from "./ProductDetailCTA";
 import { cn } from "@/shared/lib/utils";
+import { isExternalImage } from "@/admin/lib/image-reference";
 
 export interface ProductCardData {
   id: string;
@@ -71,6 +72,7 @@ export function ProductCard({ producto }: ProductCardProps) {
         )}
         {producto.imagenUrl ? <Image
           src={producto.imagenUrl}
+          unoptimized={isExternalImage(producto.imagenUrl)}
           alt={producto.nombre}
           fill
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"

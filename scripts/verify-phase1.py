@@ -4,16 +4,18 @@ import sqlite3
 from contextlib import closing
 from html.parser import HTMLParser
 from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 import shutil
 import signal
 import socket
 import subprocess
 import tempfile
+import threading
 import time
 from pathlib import Path
 import secrets
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 PROJECT = Path(__file__).resolve().parents[1]
 
@@ -71,7 +73,8 @@ def initialize(app, root, env):
 def users(app, root, env):
     initialize(app, root, env)
     run(["node", "--import", "tsx",
-         "--test", "--test-isolation=none", "tests/usuarios.test.ts", "tests/commercial.test.ts", "tests/abuse.test.ts", "tests/images.test.ts"], app, env)
+        "--test", "--test-isolation=none", "tests/usuarios.test.ts", "tests/commercial.test.ts", "tests/abuse.test.ts", "tests/images.test.ts", "tests/contracts.test.ts", "tests/url-policy.test.ts"], app, env)
+    run(["node", "--import", "tsx", "--test", "--test-isolation=none", "tests/request-origin.test.ts"], app, env)
 
 
 def copy_sources(app):
@@ -81,10 +84,15 @@ def copy_sources(app):
     files += ["package.json", "yarn.lock", "tsconfig.json", "prisma/schema.prisma",
               "prisma/seed.ts", "next-env.d.ts", "next.config.ts", "postcss.config.mjs",
               "tailwind.config.ts", "eslint.config.mjs", "scripts/backup.ts",
-              "tests/usuarios.test.ts", "tests/fixtures.mjs", "scripts/verify-phase1.py"]
+              "tests/usuarios.test.ts", "tests/fixtures.mjs", "scripts/verify-phase1.py", "tests/contracts.test.ts",
+              "tests/url-policy.test.ts", "tests/request-origin.test.ts", "tests/fixtures/next-font-mock.cjs",
+              "tests/fixtures/block-external-network.cjs",
+              "public/images/logo_maderera_san_judas_tadeo.png"]
     # Incluye fuentes nuevas durante la validación previa al commit.
     files = sorted(set(files + [
         "src/admin/lib/image-input.ts", "src/admin/lib/image-reference.ts", "src/admin/lib/image-processing.ts",
+        "src/admin/lib/legacy-text.ts", "src/admin/auth/origin-policy.ts", "src/shared/lib/catalog-filters.ts", "src/shared/lib/url-policy.ts",
+        "src/admin/auth/security-events.ts", "src/admin/lib/action-observability.ts",
         "src/admin/auth/client-ip.ts", "src/admin/auth/policy.ts", "src/admin/usuarios/write.ts",
         "tests/proxy-http.mjs", "tests/cart-browser.mjs", "tests/admin-e2e.mjs", "tests/commercial.test.ts", "src/cotizacion/components/CartAction.tsx",
         "src/shared/components/Commercial.tsx", "src/shared/lib/commercial.ts", "src/shared/lib/directory.ts",
@@ -196,8 +204,29 @@ def run_admin_e2e(app, port, env):
 
 
 def http_tests(app, port, env):
+    root = Path(env["TMPDIR"])
+    origin = f"http://localhost:{port}"
+    guard = root / "deny-external-fetch.cjs"
+    guard_log = root / "external-fetch-attempts.log"
+    guard.write_text("""
+const fs = require('node:fs');
+const original = globalThis.fetch;
+globalThis.fetch = function(input, init) {
+  const raw = typeof input === 'string' ? input : input && typeof input.url === 'string' ? input.url : null;
+  if (raw === null) return original.call(this, input, init);
+  let url;
+  try { url = new URL(raw); } catch { return original.call(this, input, init); }
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
+    fs.appendFileSync(process.env.SJT_NETWORK_GUARD_LOG, url.hostname + '\\n', { mode: 0o600 });
+    return Promise.reject(new Error('External fetch blocked by synthetic test guard'));
+  }
+  return original.call(this, input, init);
+};
+""")
+    guard.chmod(0o600)
+    server_env = {**env, "NODE_OPTIONS": "--require=" + str(guard), "SJT_NETWORK_GUARD_LOG": str(guard_log)}
     server = subprocess.Popen(["yarn", "start", "--hostname", "127.0.0.1", "--port", str(port)],
-                              cwd=app, env=env, start_new_session=True)
+                              cwd=app, env=server_env, start_new_session=True)
     try:
         for _ in range(100):
             if server.poll() is not None:
@@ -210,17 +239,44 @@ def http_tests(app, port, env):
         else:
             raise TimeoutError("El servidor no inició")
 
+        csp = ("default-src 'self'; img-src 'self' https://images.unsplash.com https://lh3.googleusercontent.com; "
+               "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; "
+               "connect-src 'self'; object-src 'none'; base-uri 'self'; frame-src 'none'; "
+               "frame-ancestors 'none'; form-action 'self'")
+        def assert_security_headers(response, path):
+            assert response.headers.get_all("Content-Security-Policy") == [csp], (path, response.headers)
+            assert response.getheader("Permissions-Policy") == "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+            assert response.getheader("Strict-Transport-Security") == "max-age=63072000; includeSubDomains; preload"
+            assert response.getheader("X-Frame-Options") == "DENY"
+            assert response.getheader("X-Content-Type-Options") == "nosniff"
+            assert response.getheader("Referrer-Policy") == "strict-origin-when-cross-origin"
+            assert response.getheader("X-Powered-By") is None
         routes = [
             ("/", 200, None, "SJT sintético"),
             ("/catalogo", 307, "/catalogo/maderas-en-tablones", None),
             ("/catalogo/maderas-en-tablones", 200, None, "SJT sintético"),
+            ("/catalogo/maderas-en-tablones?madera=Pino&madera=Roble", 200, None, "Filtros inválidos"),
+            ("/catalogo/maderas-en-tablones?madera=" + "x" * 151, 200, None, "Filtros inválidos"),
+            ("/catalogo/maderas-en-tablones?madera=%00", 200, None, "Filtros inválidos"),
+            ("/catalogo/maderas-en-tablones?espesorMin=20&espesorMax=10", 200, None, "Filtros inválidos"),
+            ("/catalogo/maderas-en-tablones?anchoMin=Infinity", 200, None, "Filtros inválidos"),
+            ("/catalogo/maderas-en-tablones?sede=sjt-test&sede=otra", 200, None, "Filtros inválidos"),
             ("/producto/sjt-test", 200, None, "SJT sintético"),
+            ("/producto/sjt-test?sede=missing", 200, None, None),
+            ("/catalogo/maderas-en-tablones?sede=missing", 200, None, None),
+            ("/sedes?sede=missing", 200, None, "Elige una sede"),
+            ("/sedes?sede=missing&sede=sjt-test", 200, None, "Elige una sede"),
             ("/sedes", 307, "/sedes/sjt-test", None),
             ("/sedes/sjt-test", 200, None, "Sede sintética"),
             ("/ruta-inexistente-sjt", 404, None, None),
             ("/admin", 307, "/admin/login", None),
             ("/admin/productos", 307, "/admin/login", None),
             ("/admin/login", 200, None, "Panel"),
+            ("/robots.txt", 200, None, None),
+            ("/api/auth/csrf", 200, None, None),
+            ("/uploads/no-existe-sjt.webp", 404, None, None),
+            ("/_next/image?" + urlencode({"url": "/images/logo_maderera_san_judas_tadeo.png", "w": "640", "q": "75"}), 200, None, None),
+            ("/images/logo_maderera_san_judas_tadeo.png", 200, None, None),
         ]
         enabled = env["QUOTATIONS_ENABLED"] == "true"
         failures = []
@@ -230,7 +286,18 @@ def http_tests(app, port, env):
                 conn.request("GET", path, headers={"Cookie": "sjt-sede-v1=sjt-test"})
                 response = conn.getresponse()
                 location = urlsplit(response.getheader("Location", ""))
-                body = response.read().decode()
+                response_body = response.read()
+                is_image = path.startswith("/_next/image?") or path.startswith("/images/")
+                if is_image:
+                    if not response.getheader("Content-Type", "").startswith("image/") or not response_body:
+                        raise RuntimeError("Imagen local inválida en " + path)
+                    if response.getheader("X-Powered-By") is not None:
+                        raise RuntimeError("X-Powered-By expuesto en " + path)
+                    print("HTTP_IMAGE_HEADERS", path, list(response.headers.items()), flush=True)
+                    body = ""
+                else:
+                    body = response_body.decode()
+                    assert_security_headers(response, path)
                 print(path, response.status, location.path, flush=True)
                 page = PageText()
                 page.feed(body)
@@ -242,7 +309,8 @@ def http_tests(app, port, env):
                 if response.status != code or (marker and marker not in content) or error_page:
                     print(content[:250], flush=True)
                     raise RuntimeError("Estado o contenido incorrecto en " + path)
-                if code == 200 and not path.startswith("/admin"):
+                if (code == 200 and response.getheader("Content-Type", "").startswith("text/html")
+                        and not path.startswith("/admin")):
                     if ("Ver carrito de cotización" in page.labels) != enabled:
                         raise RuntimeError("Carrito inesperado en " + path)
                     if path in ("/", "/catalogo/maderas-en-tablones", "/producto/sjt-test"):
@@ -259,6 +327,99 @@ def http_tests(app, port, env):
                 failures.append(str(error))
             finally:
                 conn.close()
+        invalid_origins = [None, "null", "https://attacker.invalid", origin + "/path",
+                           origin + "?query", "https://127.0.0.1:" + str(port)]
+        for value in invalid_origins:
+            conn = HTTPConnection("127.0.0.1", port, timeout=20)
+            try:
+                headers = {"Host": "attacker.invalid", "Content-Type": "application/octet-stream", "Content-Length": "4",
+                           "X-Forwarded-Host": "attacker.invalid"}
+                if value is not None:
+                    headers["Origin"] = value
+                conn.request("POST", "/api/uploads?target=productos", body=b"body", headers=headers)
+                response = conn.getresponse()
+                body = response.read()
+                if response.status != 403 or response.getheader("Cache-Control") != "no-store" or b"attacker.invalid" in body:
+                    raise RuntimeError("Origin inválido no rechazado de forma segura: " + repr(value))
+                assert_security_headers(response, "POST /api/uploads origin=" + repr(value))
+            finally:
+                conn.close()
+        conn = HTTPConnection("127.0.0.1", port, timeout=20)
+        try:
+            conn.putrequest("POST", "/api/uploads?target=productos")
+            conn.putheader("Host", "attacker.invalid")
+            conn.putheader("Content-Type", "application/octet-stream")
+            conn.putheader("Content-Length", "4")
+            conn.putheader("Origin", origin)
+            conn.putheader("Origin", "https://attacker.invalid")
+            conn.endheaders(b"body")
+            response = conn.getresponse()
+            body = response.read()
+            if response.status != 403 or response.getheader("Cache-Control") != "no-store" or b"attacker.invalid" in body:
+                raise RuntimeError("Origin HTTP duplicado no se rechazó de forma segura")
+            assert_security_headers(response, "POST /api/uploads duplicate Origin")
+        finally:
+            conn.close()
+        conn = HTTPConnection("127.0.0.1", port, timeout=20)
+        try:
+            conn.request("POST", "/api/uploads?target=productos", body=b"body", headers={
+                "Origin": origin, "Host": "attacker.invalid", "X-Forwarded-Host": "attacker.invalid", "Content-Length": "4"})
+            response = conn.getresponse()
+            response.read()
+            if response.status != 401:
+                raise RuntimeError("Origin permitido dependió de X-Forwarded-Host")
+            assert_security_headers(response, "POST /api/uploads trusted origin")
+        finally:
+            conn.close()
+        print("HTTP_SECURITY_HEADERS_OK ORIGIN_HTTP_REJECTIONS_OK", flush=True)
+        # Empty wood means no filter; a syntactically valid unknown value must
+        # stay an exact filter and return zero products, never broaden results.
+        for path, should_list_product in [
+            ("/catalogo/maderas-en-tablones", True),
+            ("/catalogo/maderas-en-tablones?madera=", True),
+            ("/catalogo/maderas-en-tablones?madera=NoExiste", False),
+        ]:
+            conn = HTTPConnection("127.0.0.1", port, timeout=20)
+            try:
+                conn.request("GET", path, headers={"Cookie": "sjt-sede-v1=sjt-test"})
+                response = conn.getresponse()
+                body = response.read().decode()
+                page = PageText()
+                page.feed(body)
+                page.close()
+                has_product = any(urlsplit(href).path == "/producto/sjt-test" for href in page.links)
+                if response.status != 200 or "Filtros inválidos" in body or has_product != should_list_product:
+                    raise RuntimeError("Semántica del filtro de madera incorrecta en " + path)
+            finally:
+                conn.close()
+        for path in [
+            "/producto/sjt-test?sede=missing",
+            "/catalogo/maderas-en-tablones?sede=missing",
+        ]:
+            conn = HTTPConnection("127.0.0.1", port, timeout=20)
+            try:
+                conn.request("GET", path, headers={"Cookie": "sjt-sede-v1=sjt-test"})
+                response = conn.getresponse()
+                body = response.read().decode()
+                if response.status != 200 or "Sede no válida." not in body or "https://wa.me/51900000001?" in body:
+                    raise RuntimeError("La sede explícita inválida recurrió a una cookie en " + path)
+            finally:
+                conn.close()
+        conn = HTTPConnection("127.0.0.1", port, timeout=20)
+        try:
+            conn.request("GET", "/catalogo/maderas-en-tablones?madera=NoExiste",
+                         headers={"Cookie": "sjt-sede-v1=sjt-test"})
+            response = conn.getresponse()
+            body = response.read().decode()
+            page = PageText()
+            page.feed(body)
+            page.close()
+            if response.status != 200 or "Filtros inválidos" in body or any(
+                    urlsplit(href).path == "/producto/sjt-test" for href in page.links):
+                raise RuntimeError("La madera válida inexistente no produjo cero coincidencias")
+            print("FILTER_UNKNOWN_WOOD_EMPTY_OK", flush=True)
+        finally:
+            conn.close()
         # Dynamic product page with explicit branch, independent of the default.
         if not enabled:
             for slug in ("sjt-test", "sin-canal"):
@@ -281,6 +442,68 @@ def http_tests(app, port, env):
                     conn.close()
         if failures:
             raise RuntimeError(", ".join(failures))
+        # The configured local optimizer still serves local assets. A remote
+        # URL is rejected before any request reaches a controlled local target.
+        class CountRequests(BaseHTTPRequestHandler):
+            hits = 0
+            def do_GET(self):
+                type(self).hits += 1
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.end_headers()
+                self.wfile.write(b"not-an-image")
+            def log_message(self, *_args):
+                pass
+
+        remote = ThreadingHTTPServer(("127.0.0.1", 0), CountRequests)
+        remote_thread = threading.Thread(target=remote.serve_forever, daemon=True)
+        remote_thread.start()
+        try:
+            remote_url = f"http://127.0.0.1:{remote.server_port}/synthetic.png"
+            path = "/_next/image?" + urlencode({"url": remote_url, "w": "640", "q": "75"})
+            conn = HTTPConnection("127.0.0.1", port, timeout=20)
+            try:
+                conn.request("GET", path)
+                response = conn.getresponse()
+                response.read()
+                if response.status != 400 or CountRequests.hits != 0:
+                    raise RuntimeError("El optimizador contactó una imagen remota no autorizada")
+            finally:
+                conn.close()
+            if guard_log.exists() and guard_log.read_text():
+                raise RuntimeError("El servidor intentó fetch externo para un host no configurado")
+            old_host = "/_next/image?" + urlencode({
+                "url": "https://images.unsplash.com/photo-synthetic?w=320", "w": "640", "q": "75"})
+            conn = HTTPConnection("127.0.0.1", port, timeout=20)
+            try:
+                conn.request("GET", old_host)
+                response = conn.getresponse()
+                response.read()
+                if response.status != 400:
+                    raise RuntimeError("El optimizador no rechazó un origen remoto histórico")
+            finally:
+                conn.close()
+            if guard_log.exists() and guard_log.read_text():
+                raise RuntimeError("El servidor intentó contactar el origen histórico Unsplash")
+        finally:
+            remote.shutdown()
+            remote.server_close()
+            remote_thread.join(timeout=5)
+            if remote_thread.is_alive():
+                raise RuntimeError("Servidor remoto sintético no terminó")
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=20)
+        try:
+            conn.request("GET", "/_next/image?" + urlencode({
+                "url": "/images/logo_maderera_san_judas_tadeo.png", "w": "640", "q": "75"}))
+            response = conn.getresponse()
+            image_body = response.read()
+            if response.status != 200 or not response.getheader("Content-Type", "").startswith("image/") or not image_body:
+                raise RuntimeError("La optimización local de imágenes dejó de funcionar")
+            print("IMAGE_LOCAL_OPTIMIZER_OK", flush=True)
+            print("IMAGE_REMOTE_REJECTED_BEFORE_FETCH_OK", flush=True)
+        finally:
+            conn.close()
         observe_changes(port, env)
         if os.environ.get("SJT_CHROMIUM"):
             run(["node", "tests/cart-browser.mjs", os.environ["SJT_CHROMIUM"]], app, env)
@@ -375,7 +598,7 @@ def smoke(root, env, flag):
     run(["yarn", "install", "--frozen-lockfile", "--offline", "--non-interactive"], app, env)
     initialize(app, root, env)
     run(["node_modules/.bin/prisma", "generate"], app, env)
-    (app / "public/images").mkdir(parents=True)
+    (app / "public/images").mkdir(parents=True, exist_ok=True)
     run(["node", "--import", "tsx", "tests/fixtures.mjs"], app, env)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -388,13 +611,30 @@ def smoke(root, env, flag):
         (root / name).rename(data / name)
     (root / "test.db").rename(data / "prod.db")
     del env["SJT_TEST_ROOT"]
-    origin = f"http://127.0.0.1:{port}"
+    origin = f"http://localhost:{port}"
     env.update(SJT_ENV="production", NODE_ENV="production", SJT_DATA_ROOT=str(data),
                DATABASE_URL="file:" + str(data / "prod.db"), IMAGES_ROOT=str(data / "images"),
                BACKUP_DIR=str(data / "backups"), AUTH_SECRET=secrets.token_hex(32),
                AUTH_URL=origin, NEXT_PUBLIC_SITE_URL=origin, AUTH_TRUST_HOST="true",
                ADMIN_HOST="admin.example.invalid")
-    run(["yarn", "build"], app, env)
+    build_env = dict(env)
+    build_env.update(
+        NEXT_FONT_GOOGLE_MOCKED_RESPONSES=str(app / "tests/fixtures/next-font-mock.cjs"),
+        SJT_FONT_MOCK_REQUEST_LOG=str(root / "font-mock-requests.log"),
+        SJT_BUILD_NETWORK_ATTEMPT_LOG=str(root / "build-network-attempts.log"),
+        NODE_OPTIONS=f"--require {app / 'tests/fixtures/block-external-network.cjs'}",
+    )
+    run(["yarn", "build"], app, build_env)
+    network_attempts = root / "build-network-attempts.log"
+    if network_attempts.exists():
+        raise RuntimeError("Build intentó una conexión de red externa:\n" + network_attempts.read_text())
+    font_log = root / "font-mock-requests.log"
+    families = set(font_log.read_text().splitlines()) if font_log.exists() else set()
+    expected_families = {"Big Shoulders", "Big Shoulders Stencil", "Archivo", "JetBrains Mono"}
+    if families != expected_families:
+        raise RuntimeError(f"Mock de fuentes incompleto: {sorted(families)}")
+    print("NEXT_FONT_SYNTHETIC_MOCK_OK", flush=True)
+    print("BUILD_NODE_NETWORK_GUARD_OK", flush=True)
     admin_env = http_tests(app, port, env)
     if admin_env and flag == "true":
         subprocess.run(["node", "tests/proxy-http.mjs"], cwd=app, check=True, timeout=90,
