@@ -18,24 +18,23 @@ import secrets
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 PROJECT = Path(__file__).resolve().parents[1]
+from process_supervisor import ProcessSupervisor
+
+PROCESS_SUPERVISOR = ProcessSupervisor()
 
 
-def run(args, cwd, env):
+def run(args, cwd, env, timeout=240):
     print("+", *args, flush=True)
-    if args[:2] not in (["node", "tests/admin-e2e.mjs"], ["node", "tests/cart-browser.mjs"]):
-        subprocess.run(args, cwd=cwd, env=env, check=True)
-        return
-    browser = subprocess.Popen(args, cwd=cwd, env=env, start_new_session=True)
+    proc = PROCESS_SUPERVISOR.spawn(args, cwd=cwd, env=env)
     try:
-        code = browser.wait(timeout=240)
-        if code:
-            raise subprocess.CalledProcessError(code, args)
+        code = proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        PROCESS_SUPERVISOR.stop(proc, grace=2.0)
+        raise
     finally:
-        try:
-            os.killpg(browser.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        browser.wait()
+        PROCESS_SUPERVISOR.stop(proc, grace=1.0)
+    if code:
+        raise subprocess.CalledProcessError(code, args)
 
 
 def isolated(root):
@@ -225,8 +224,8 @@ globalThis.fetch = function(input, init) {
 """)
     guard.chmod(0o600)
     server_env = {**env, "NODE_OPTIONS": "--require=" + str(guard), "SJT_NETWORK_GUARD_LOG": str(guard_log)}
-    server = subprocess.Popen(["yarn", "start", "--hostname", "127.0.0.1", "--port", str(port)],
-                              cwd=app, env=server_env, start_new_session=True)
+    server = PROCESS_SUPERVISOR.spawn(["yarn", "start", "--hostname", "127.0.0.1", "--port", str(port)],
+                                     cwd=app, env=server_env)
     try:
         for _ in range(100):
             if server.poll() is not None:
@@ -511,13 +510,7 @@ globalThis.fetch = function(input, init) {
         else:
             print("Chromium OMITIDO (SJT_CHROMIUM ausente)")
     finally:
-        if server.poll() is None:
-            os.killpg(server.pid, signal.SIGTERM)
-            try:
-                server.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                os.killpg(server.pid, signal.SIGKILL)
-                server.wait()
+        PROCESS_SUPERVISOR.stop(server, grace=10.0)
         print("Servidor temporal detenido", flush=True)
 
 
@@ -637,8 +630,8 @@ def smoke(root, env, flag):
     print("BUILD_NODE_NETWORK_GUARD_OK", flush=True)
     admin_env = http_tests(app, port, env)
     if admin_env and flag == "true":
-        subprocess.run(["node", "tests/proxy-http.mjs"], cwd=app, check=True, timeout=90,
-                       env={**admin_env, "SJT_CLIENT_IP_MODE": "single-proxy"})
+        run(["node", "tests/proxy-http.mjs"], app,
+            {**admin_env, "SJT_CLIENT_IP_MODE": "single-proxy"}, timeout=90)
 
 
 if __name__ == "__main__":
@@ -650,6 +643,7 @@ if __name__ == "__main__":
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--quotations", choices=["true", "false"], default="false")
     args = parser.parse_args()
+    PROCESS_SUPERVISOR.install_signal_handlers()
     os.umask(0o077)
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="sjt-test-") as work:
         root = Path(work)
