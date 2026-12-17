@@ -58,7 +58,7 @@ export function ProductFilters({ maderasDisponibles }: ProductFiltersProps) {
   };
 
   const inputCls =
-    "w-full bg-surface-container-lowest border-2 border-outline-variant text-on-surface text-xs font-semibold py-2 px-3 focus:outline-none focus:border-secondary transition-colors";
+    "w-full min-h-11 bg-surface-container-lowest border-2 border-outline-variant text-on-surface text-sm font-semibold py-2 px-3 focus:outline-none focus:border-secondary transition-colors";
 
   return (
     <div className="bg-surface-container-lowest p-4 md:p-6 border-2 border-outline-variant shadow-plate flex flex-col gap-5">
@@ -70,7 +70,7 @@ export function ProductFilters({ maderasDisponibles }: ProductFiltersProps) {
         {(currentMadera || currentEspesorMin || currentEspesorMax) && (
           <button
             onClick={handleReset}
-            className="text-xs text-on-surface-variant hover:text-secondary flex items-center gap-1 cursor-pointer transition-colors font-semibold"
+            className="min-h-11 px-2 text-xs text-on-surface-variant hover:text-secondary flex items-center gap-1 cursor-pointer transition-colors font-semibold"
           >
             <RotateCcw className="w-3 h-3" />
             <span>Limpiar</span>
@@ -81,10 +81,11 @@ export function ProductFilters({ maderasDisponibles }: ProductFiltersProps) {
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 items-end">
         {maderasDisponibles.length > 0 && (
           <div className="flex flex-col gap-1.5">
-            <label className="font-mono text-xs font-bold text-on-surface-variant uppercase tracking-widest">
+            <label htmlFor="catalogo-especie" className="font-mono text-xs font-bold text-on-surface-variant uppercase tracking-widest">
               Especie de Madera
             </label>
             <select
+              id="catalogo-especie"
               value={madera}
               onChange={(e) => {
                 const val = e.target.value;
@@ -104,10 +105,11 @@ export function ProductFilters({ maderasDisponibles }: ProductFiltersProps) {
         )}
 
         <div className="flex flex-col gap-1.5">
-          <label className="font-mono text-xs font-bold text-on-surface-variant uppercase tracking-widest">
+          <label htmlFor="catalogo-espesor-min" className="font-mono text-xs font-bold text-on-surface-variant uppercase tracking-widest">
             Espesor Mín. (mm)
           </label>
           <input
+            id="catalogo-espesor-min"
             type="number"
             placeholder="Ej. 20"
             value={espesorMin}
@@ -119,10 +121,11 @@ export function ProductFilters({ maderasDisponibles }: ProductFiltersProps) {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <label className="font-mono text-xs font-bold text-on-surface-variant uppercase tracking-widest">
+          <label htmlFor="catalogo-espesor-max" className="font-mono text-xs font-bold text-on-surface-variant uppercase tracking-widest">
             Espesor Máx. (mm)
           </label>
           <input
+            id="catalogo-espesor-max"
             type="number"
             placeholder="Ej. 60"
             value={espesorMax}

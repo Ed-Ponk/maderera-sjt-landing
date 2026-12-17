@@ -85,7 +85,7 @@ export function Modal({
               type="button"
               onClick={close}
               aria-label="Cerrar"
-              className="text-on-surface-variant hover:text-on-surface cursor-pointer"
+              className="flex min-h-11 min-w-11 items-center justify-center text-on-surface-variant hover:text-on-surface cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>

@@ -52,8 +52,14 @@ export default async function PublicLayout({
 
   return (
     <CommercialProvider preferred={branches.find(b => b.slug === preferred)?.slug} value={{ enabled, branches }}>
+      <a
+        href="#main-content"
+        className="sr-only fixed left-3 top-3 z-50 bg-surface-container-lowest px-4 py-3 font-semibold text-on-surface focus:not-sr-only focus-visible:outline"
+      >
+        Saltar al contenido principal
+      </a>
       <Header />
-      <div className="flex-grow">{children}</div>
+      <div className="flex-grow overflow-x-clip">{children}</div>
       <Footer categories={lines} sedes={sedes} redes={redes} />
     </CommercialProvider>
   );

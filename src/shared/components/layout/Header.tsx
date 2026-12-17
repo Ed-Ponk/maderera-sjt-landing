@@ -2,7 +2,7 @@
 
 import { BranchLink as Link } from "@/shared/components/Commercial";
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -17,6 +17,18 @@ export function Header() {
   const { enabled } = useCommercial();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setMenuOpen(false);
+      menuButtonRef.current?.focus();
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [menuOpen]);
 
   const navLinks = [
     { href: "/", label: "Inicio", exact: true },
@@ -45,30 +57,34 @@ export function Header() {
         </Link>
 
         {/* Desktop Navigation Links */}
-        <ul className="hidden lg:flex gap-7 items-center h-full">
-          {navLinks.map((link) => (
-            <li key={link.href} className="h-full flex items-center">
-              <Link
-                href={link.href}
-                className={cn(
-                  "font-display text-lg uppercase tracking-wide transition-colors",
-                  isActive(link.href, link.exact)
-                    ? "text-primary border-b-[3px] border-secondary pb-1"
-                    : "text-on-surface-variant hover:text-primary"
-                )}
-              >
-                {link.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <nav aria-label="Navegación principal" className="hidden lg:block">
+          <ul className="flex gap-7 items-center h-full">
+            {navLinks.map((link) => (
+              <li key={link.href} className="h-full flex items-center">
+                <Link
+                  href={link.href}
+                  aria-current={isActive(link.href, link.exact) ? "page" : undefined}
+                  className={cn(
+                    "font-display text-lg uppercase tracking-wide transition-colors",
+                    isActive(link.href, link.exact)
+                      ? "text-primary border-b-[3px] border-secondary pb-1"
+                      : "text-on-surface-variant hover:text-primary"
+                  )}
+                >
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
 
         {/* Actions */}
         <div className="flex gap-3 items-center">
           {enabled && <QuotationCart />}
           <button
+            ref={menuButtonRef}
             onClick={() => setMenuOpen((v) => !v)}
-            className="lg:hidden p-2 rounded-lg border-2 border-outline-variant text-primary hover:border-secondary transition-colors"
+            className="lg:hidden min-h-11 min-w-11 p-3 rounded-lg border-2 border-outline-variant text-primary hover:border-secondary transition-colors"
             aria-label={menuOpen ? "Cerrar menú" : "Abrir menú"}
             aria-expanded={menuOpen}
           >
@@ -79,7 +95,7 @@ export function Header() {
 
       {/* Mobile Menu */}
       {menuOpen && (
-        <nav className="lg:hidden border-t-2 border-outline-variant bg-surface-container-lowest">
+        <nav aria-label="Navegación principal" className="lg:hidden border-t-2 border-outline-variant bg-surface-container-lowest">
           <ul className="max-w-container-max mx-auto px-gutter py-4 flex flex-col gap-1">
             {navLinks.map((link) => (
               <li key={link.href}>

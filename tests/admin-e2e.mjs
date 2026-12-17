@@ -208,6 +208,20 @@ try {
     await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
   };
   const bodyText = () => evaluate("document.body.innerText");
+  const contrastSnapshot = selectors => evaluate(`(()=>{
+    const parse=value=>{const m=value.match(/rgba?\\(([^)]+)\\)/);if(!m)return null;const parts=m[1].split(/[ ,/]+/).filter(Boolean).map(Number);return parts.length>=3?{r:parts[0],g:parts[1],b:parts[2],a:parts.length>3?parts[3]:1}:null};
+    const composite=(top,bottom)=>{const a=top.a+bottom.a*(1-top.a);if(!a)return {r:0,g:0,b:0,a:0};return {r:(top.r*top.a+bottom.r*bottom.a*(1-top.a))/a,g:(top.g*top.a+bottom.g*bottom.a*(1-top.a))/a,b:(top.b*top.a+bottom.b*bottom.a*(1-top.a))/a,a}};
+    const luminance=color=>{const c=[color.r,color.g,color.b].map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});return .2126*c[0]+.7152*c[1]+.0722*c[2]};
+    return ${JSON.stringify(selectors)}.map(selector=>{const el=document.querySelector(selector);if(!el)return {selector,missing:true};const s=getComputedStyle(el);let bg={r:0,g:0,b:0,a:0},node=el,unknown=false,layers=[];for(let i=0;node&&i<20;i++,node=node.parentElement){const style=getComputedStyle(node);if(style.backgroundImage!=='none')unknown=true;const c=parse(style.backgroundColor);if(c&&c.a>0){bg=composite(c,bg);layers.push({tag:node.tagName,color:style.backgroundColor});if(bg.a>=.999)break}}const fg=parse(s.color);const size=parseFloat(s.fontSize),weight=Number.parseInt(s.fontWeight,10)||400;const large=size>=24||(size>=18.66&&weight>=700);let ratio=null;if(fg&&bg.a>=.999&&!unknown){const l1=luminance(fg),l2=luminance(bg);ratio=(Math.max(l1,l2)+.05)/(Math.min(l1,l2)+.05)}return {selector,text:(el.innerText||el.value||el.getAttribute('aria-label')||'').trim().slice(0,50),foreground:s.color,background:bg.a>=.999?('rgb('+Math.round(bg.r)+', '+Math.round(bg.g)+', '+Math.round(bg.b)+')'):null,backgroundLayers:layers,fontSize:s.fontSize,fontWeight:s.fontWeight,largeText:large,ratio:ratio===null?null:Number(ratio.toFixed(3)),threshold:large?3:4.5,backgroundUncertain:unknown,outline:getComputedStyle(el,':focus-visible').outline,outlineColor:getComputedStyle(el,':focus-visible').outlineColor}})
+  })()`);
+  const contrastRatio = (foreground, background) => {
+    const parse = value => value.match(/rgba?\(([^)]+)\)/)?.[1].split(/[ ,/]+/).filter(Boolean).slice(0, 3).map(Number);
+    const luminance = color => color.map(value => { value /= 255; return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4; }).reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
+    const fg = parse(foreground), bg = parse(background);
+    if (!fg || !bg) return null;
+    const a = luminance(fg), b = luminance(bg);
+    return Number(((Math.max(a, b) + .05) / (Math.min(a, b) + .05)).toFixed(3));
+  };
 
   await call("Runtime.enable"); await call("Page.enable"); await call("Network.enable"); await call("Log.enable");
   // Fallbacks externos pueden aparecer en páginas sintéticas; el navegador no
@@ -244,8 +258,63 @@ try {
       console.log("JSONLD_ADVERSARIAL_SAFE_OK");
     }
   }
+
+  // Fase 5: teclado real, nombres de filtros y reflow en viewports móviles.
+  await call("Emulation.setDeviceMetricsOverride", {
+    width: 320, height: 568, deviceScaleFactor: 1, mobile: true, screenWidth: 320, screenHeight: 568,
+  });
+  await goto("/");
+  console.log("F51_CONTRAST_PUBLIC_HOME", JSON.stringify(await contrastSnapshot(["body", "main h1", "main p", "main a", "header a"])));
+  const selectionStyle = await evaluate(`(()=>{const s=getComputedStyle(document.body,'::selection');return {foreground:s.color,background:s.backgroundColor}})()`);
+  console.log("F51_TEXT_SELECTION_CONTRAST", JSON.stringify({ ...selectionStyle, ratio: contrastRatio(selectionStyle.foreground, selectionStyle.background) }));
+  assert.equal(await evaluate(`document.querySelectorAll('#main-content').length`), 1);
+  await call("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+  await call("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+  assert.equal(await evaluate(`document.activeElement?.textContent?.trim()`), "Saltar al contenido principal",
+    "el primer foco público debe ser el enlace para saltar al contenido");
+  console.log("F51_SKIP_LINK_FOCUS", JSON.stringify(await evaluate(`(()=>{const el=document.activeElement,s=getComputedStyle(el);return {name:el.textContent.trim(),rect:el.getBoundingClientRect().toJSON(),outline:s.outline,outlineColor:s.outlineColor,outlineOffset:s.outlineOffset}})()`)));
+  await call("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await call("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await waitFor(`location.hash === "#main-content"`, "skip link target");
+  await evaluate(`history.replaceState(null, "", location.pathname + location.search)`);
+  const focusedMenuButton = await evaluate(`(()=>{const button=document.querySelector('button[aria-label="Abrir menú"]');button?.focus();return document.activeElement===button})()`);
+  assert.equal(focusedMenuButton, true, "el control del menú debe estar disponible y poder recibir foco");
+  await call("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: "\r", unmodifiedText: "\r" });
+  await call("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await waitFor(`document.querySelector('button[aria-label="Cerrar menú"]')?.getAttribute("aria-expanded") === "true"`, "keyboard opens menu");
+  await call("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await call("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await waitFor(`document.querySelector('button[aria-label="Abrir menú"]')?.getAttribute("aria-expanded") === "false"`, "Escape closes menu");
+  assert.equal(await evaluate(`document.activeElement?.getAttribute("aria-label")`), "Abrir menú",
+    "cerrar el menú debe restaurar el foco a su botón");
+  const publicWidths = [];
+  for (const [width, height] of [[320, 568], [375, 812], [390, 844], [768, 1024], [1024, 768], [1440, 900]]) {
+    await call("Emulation.setDeviceMetricsOverride", {
+      width, height, deviceScaleFactor: 1, mobile: width < 600, screenWidth: width, screenHeight: height,
+    });
+    for (const path of ["/", "/nosotros", "/producto/sjt-test?sede=sjt-test", "/sedes/sede-dos"]) {
+      await goto(path);
+      const measured = await evaluate(`(()=>{const viewport=document.documentElement.clientWidth;const overflow=[...document.body.querySelectorAll('*')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&(r.left < -1||r.right>viewport+1)}).sort((a,b)=>b.getBoundingClientRect().right-a.getBoundingClientRect().right).slice(0,8).map(el=>({tag:el.tagName,className:String(el.className).slice(0,100),left:Math.round(el.getBoundingClientRect().left),right:Math.round(el.getBoundingClientRect().right)}));return {viewport,document:document.documentElement.scrollWidth,overflow}})()`);
+      publicWidths.push({ path, viewport: width, ...measured });
+      assert.ok(measured.document <= measured.viewport + 1,
+        `overflow horizontal en ${path} a ${width}px: ${JSON.stringify(measured)}`);
+    }
+  }
+  await goto("/catalogo/maderas-en-tablones");
+  console.log("F51_CONTRAST_CATALOG", JSON.stringify(await contrastSnapshot(["main h1", "label[for='catalogo-especie']", "#catalogo-especie", "label[for='catalogo-espesor-min']", "#catalogo-espesor-min", "main a[href^='/producto/']"])));
+  const filterLabels = await evaluate(`Array.from(document.querySelectorAll('select,input[type="number"]')).map(control => ({id:control.id,labels:Array.from(control.labels??[]).map(label=>label.textContent.trim()),ariaLabel:control.getAttribute("aria-label")}))`);
+  assert.ok(filterLabels.length >= 2 && filterLabels.every(control =>
+    (control.id && control.labels.length === 1) || (control.ariaLabel && control.ariaLabel.trim().length > 0)),
+  `controles sin nombre accesible: ${JSON.stringify(filterLabels)}`);
+  console.log("F51_UX_A11Y_KEYBOARD_REFLOW_OK", JSON.stringify({ publicWidths, filterLabels }));
+  await call("Emulation.clearDeviceMetricsOverride");
+
   async function login(email, password, loginPath = "/admin/login?expired=1") {
     await goto(loginPath);
+    console.log("F51_CONTRAST_ADMIN_LOGIN", JSON.stringify(await contrastSnapshot(["main h1", "label[for='email']", "input[type='email']", "label[for='password']", "input[autocomplete='current-password']", "button[type='submit']"])));
+    const passwordToggle = await evaluate(`(()=>{const button=document.querySelector('button[aria-label="Mostrar contraseña"]');if(!button)return null;const r=button.getBoundingClientRect();return {width:r.width,height:r.height}})()`);
+    assert.ok(passwordToggle && passwordToggle.width >= 24 && passwordToggle.height >= 24,
+      `el control para mostrar contraseña debe alcanzar 24x24 CSS px: ${JSON.stringify(passwordToggle)}`);
     await setNative('input[type="email"]', email);
     await setNative('input[autocomplete="current-password"]', password);
     await clickSel('button[type="submit"]');
@@ -253,6 +322,48 @@ try {
     await waitFor('location.pathname === "/admin/productos" && !!document.querySelector("table")', "panel");
   }
   await login(adminEmail, adminPassword, "/admin/login?callbackUrl=" + encodeURIComponent("https://example.invalid/admin"));
+  await goto("/admin/productos/nuevo");
+  console.log("F51_CONTRAST_ADMIN_PRODUCT_FORM", JSON.stringify(await contrastSnapshot(["#admin-main h1", "form label", "form input", "form select", "form button[type='submit']", "form p.text-error"])));
+  for (const [width, height] of [[320, 568], [768, 1024]]) {
+    await call("Emulation.setDeviceMetricsOverride", {
+      width, height, deviceScaleFactor: 1, mobile: width < 600, screenWidth: width, screenHeight: height,
+    });
+    await goto("/admin/productos");
+    assert.equal(await evaluate(`document.querySelectorAll('#admin-main').length`), 1);
+    const dimensions = await evaluate(`(()=>{const viewport=document.documentElement.clientWidth;const overflow=[...document.body.querySelectorAll('*')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&(r.left < -1||r.right>viewport+1)}).sort((a,b)=>b.getBoundingClientRect().right-a.getBoundingClientRect().right).slice(0,8).map(el=>({tag:el.tagName,className:String(el.className).slice(0,100),left:Math.round(el.getBoundingClientRect().left),right:Math.round(el.getBoundingClientRect().right)}));return {viewport,document:document.documentElement.scrollWidth,overflow}})()`);
+    assert.ok(dimensions.document <= dimensions.viewport + 1,
+      `overflow horizontal del panel a ${width}px: ${JSON.stringify(dimensions)}`);
+    if (width === 320) {
+      await call("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+      await call("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+      assert.equal(await evaluate(`document.activeElement?.textContent?.trim()`), "Saltar al contenido principal",
+        "el panel debe ofrecer salto accesible al contenido");
+    }
+    console.log("F51_ADMIN_REFLOW_OK", JSON.stringify({ width, ...dimensions }));
+  }
+  await call("Emulation.clearDeviceMetricsOverride");
+  const contentLayoutDiagnostics = [];
+  for (const [width, height] of [[320, 568], [375, 812], [390, 844], [768, 1024]]) {
+    await call("Emulation.setDeviceMetricsOverride", {
+      width, height, deviceScaleFactor: 1, mobile: width < 600, screenWidth: width, screenHeight: height,
+    });
+    await goto("/admin/contenido");
+    if (width === 320) console.log("F51_CONTRAST_ADMIN_CONTENT", JSON.stringify(await contrastSnapshot(["#admin-main h1", "#admin-main p", "#admin-main span"])));
+    const contentLayout = await evaluate(`(()=>({
+      viewport:document.documentElement.clientWidth,
+      documentScrollWidth:document.documentElement.scrollWidth,
+      visualViewport:visualViewport?.width,
+      badge:[...document.querySelectorAll('#admin-main .grid span')].find(el=>el.textContent?.trim()==='Valor por defecto')?.getBoundingClientRect().toJSON()??null
+    }))()`);
+    assert.ok(contentLayout.documentScrollWidth <= contentLayout.viewport + 1,
+      `overflow accidental de /admin/contenido a ${width}px: ${JSON.stringify(contentLayout)}`);
+    assert.ok(contentLayout.badge && contentLayout.badge.left >= 0 && contentLayout.badge.right <= contentLayout.viewport + 1,
+      `la insignia de contenido debe permanecer dentro del viewport a ${width}px: ${JSON.stringify(contentLayout)}`);
+    contentLayoutDiagnostics.push({ requested: width, ...contentLayout });
+    console.log("F51_ADMIN_CONTENT_REFLOW_OK", JSON.stringify({ requested: width, ...contentLayout }));
+  }
+  console.log("F51_ADMIN_CONTENT_LAYOUT_DIAGNOSTIC", JSON.stringify(contentLayoutDiagnostics));
+  await call("Emulation.clearDeviceMetricsOverride");
   for (const section of ["usuarios", "redes", "contenido"]) {
     await goto("/admin/" + section);
     assert.equal(await evaluate("location.pathname"), "/admin/" + section);
@@ -337,6 +448,36 @@ try {
   await checkPublic("sede-dos", "51900000202", "Sede Dos", "Lun-Sab 8:00-13:00", true);
   await checkPublic("sede-tres", "51900000202", "Sede Tres", "Lun-Vie 9:00-18:00", true);
   console.log("PUBLIC_INITIAL_OK");
+
+  await call("Network.deleteCookies", { name: "sjt-sede-v1", url: origin });
+  await goto("/nosotros");
+  const noBranchContact = await evaluate(`(()=>({forms:document.querySelectorAll("form").length,personalInputs:document.querySelectorAll("input,textarea").length,whatsapp:[...document.querySelectorAll('a[href^="https://wa.me/"]')].map(a=>a.href),chooser:document.querySelector("summary")?.innerText??""}))()`);
+  assert.equal(noBranchContact.forms, 0, "atención comercial no debe simular un envío de formulario");
+  assert.equal(noBranchContact.personalInputs, 0, "atención comercial no debe recopilar datos personales");
+  assert.deepEqual(noBranchContact.whatsapp, [], "sin sede no debe seleccionar un contacto por fallback");
+  assert.match(noBranchContact.chooser, /Elegir sede para consultar/);
+  for (const [slug, name, number] of [
+    ["sede-uno", "Sede Uno", "51900000101"],
+    ["sede-dos", "Sede Dos", "51900000202"],
+    ["sede-tres", "Sede Tres", "51900000202"],
+  ]) {
+    await goto(`/nosotros?sede=${slug}`);
+    const contact = await evaluate(`(()=>{const region=document.querySelector('section[aria-labelledby="atencion-comercial"]');const footer=document.querySelector('footer');const links=root=>[...root.querySelectorAll('a[href^="https://wa.me/"]')].map(a=>({href:a.href,target:a.target}));return {forms:region?.querySelectorAll("form").length??-1,regionLinks:region?links(region):[],footerLinks:footer?links(footer):[],allLinks:links(document)}})()`);
+    assert.equal(contact.forms, 0, "la región comercial no debe contener un formulario de envío");
+    assert.equal(contact.regionLinks.length, 1, `la región Atención comercial debe tener un único canal para ${name}`);
+    assert.equal(contact.footerLinks.length, 1, `el footer debe mantener un único canal para ${name}`);
+    assert.equal(contact.allLinks.length, 2, "los únicos dos CTA contextuales deben ser la sección y el footer");
+    for (const item of [...contact.regionLinks, ...contact.footerLinks]) {
+      const link = new URL(item.href);
+      assert.equal(link.pathname, "/" + number, `contacto persistido incorrecto para ${name}`);
+      assert.equal(item.target, "_blank");
+      assert.equal(link.searchParams.get("text"),
+        `Hola, Maderera San Judas Tadeo. Quisiera recibir información sobre sus productos y atención comercial en la sede ${name}. Gracias.`);
+    }
+    assert.equal(new URL(await evaluate("location.href")).pathname, "/nosotros", "la consulta no debe abrirse automáticamente");
+    console.log("F51_NOSOTROS_CONTACT_CONTEXT", JSON.stringify({ name, sectionLinks: contact.regionLinks.length, footerLinks: contact.footerLinks.length, number }));
+  }
+  await call("Network.deleteCookies", { name: "sjt-sede-v1", url: origin });
 
   // Bounded hydration/context scenarios. Values and paths are synthetic; no
   // cookie values, credentials, or request payloads are included in traces.
@@ -484,6 +625,75 @@ try {
 
 
   const db = new DatabaseSync(dbPath);
+  const beta = db.prepare("SELECT id FROM contactos WHERE nombre=?").get("Contacto Beta");
+  assert.ok(beta);
+  try {
+    assert.equal(db.prepare("UPDATE contactos SET activo=0 WHERE id=?").run(beta.id).changes, 1);
+    await goto("/nosotros?sede=sede-dos");
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('section[aria-labelledby="atencion-comercial"] a[href^="https://wa.me/"], footer a[href^="https://wa.me/"]')).map(a=>a.href)`),
+      [], "un contacto inactivo no debe producir enlaces WhatsApp activos en sus CTA contextuales");
+  } finally {
+    assert.equal(db.prepare("UPDATE contactos SET activo=1 WHERE id=?").run(beta.id).changes, 1);
+  }
+  await call("Network.deleteCookies", { name: "sjt-sede-v1", url: origin });
+  console.log("F51_NOSOTROS_CONTACT_CHANNEL_OK");
+
+  // Exercise the empty-catalog response with this disposable SQLite only.
+  // Restore exact category rows in finally so following E2E checks keep their fixture.
+  const catalogColumns = db.prepare("PRAGMA table_info('categorias')").all().map(column => column.name);
+  const catalogRows = db.prepare("SELECT * FROM categorias ORDER BY id").all();
+  const foreignKeysBefore = db.prepare("PRAGMA foreign_keys").get().foreign_keys;
+  assert.ok(catalogRows.length > 0, "la fixture del catálogo debe comenzar con categorías sintéticas");
+  const catalogInsert = db.prepare(`INSERT INTO categorias (${catalogColumns.map(name => `\"${name}\"`).join(",")}) VALUES (${catalogColumns.map(() => "?").join(",")})`);
+  const emptyCatalogErrors = exceptions.length;
+  let emptyCatalogResult;
+  db.exec("PRAGMA foreign_keys=OFF");
+  try {
+    db.exec("DELETE FROM categorias");
+    assert.equal(db.prepare("SELECT count(*) AS count FROM categorias").get().count, 0);
+    await call("Network.deleteCookies", { name: "sjt-sede-v1", url: origin });
+    await call("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true, screenWidth: 320, screenHeight: 568 });
+    await goto("/catalogo?fixture=empty-categories");
+    const catalogResponse = [...documentResponses.values()].reverse().find(response => response.path === "/catalogo");
+    assert.equal(catalogResponse?.status, 200, "el catálogo vacío debe responder correctamente");
+    const emptyCatalog = await evaluate(`(()=>{const main=document.querySelector('main#main-content');const heading=main?.querySelector('h1');const recovery=main?.querySelector('a[href="/sedes"]');return {heading:heading?.textContent??null,visibleHeading:heading?.innerText??null,text:main?.innerText??"",recovery:recovery?{text:recovery.innerText.trim(),href:recovery.getAttribute("href")}:null,productLinks:[...main?.querySelectorAll('a[href^="/producto/"]')??[]].length,categoryLinks:[...main?.querySelectorAll('a[href^="/catalogo/"]')??[]].length,width:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth}})()`);
+    const normalizeVisibleText = value => value.normalize("NFC").replace(/\s+/gu, " ").trim().toLocaleLowerCase("es-PE");
+    assert.equal(normalizeVisibleText(emptyCatalog.visibleHeading), normalizeVisibleText("Catálogo en preparación"),
+      "el encabezado visible debe conservar el texto esperado, admitiendo solo capitalización y formato CSS");
+    assert.equal(normalizeVisibleText(emptyCatalog.heading), normalizeVisibleText("Catálogo en preparación"),
+      "el contenido semántico del encabezado debe preservar acentos y palabras");
+    assert.match(emptyCatalog.text, /no hay categorías publicadas/i);
+    assert.ok(emptyCatalog.recovery && emptyCatalog.recovery.text === "Ver sedes" && emptyCatalog.recovery.href === "/sedes");
+    assert.equal(emptyCatalog.productLinks, 0, "el estado vacío no debe inventar productos");
+    assert.equal(emptyCatalog.categoryLinks, 0, "el estado vacío no debe inventar categorías");
+    assert.ok(emptyCatalog.scrollWidth <= emptyCatalog.width + 1, "el estado vacío debe caber en viewport de 320px");
+    let recoveryFocused = false;
+    for (let index = 0; index < 80 && !recoveryFocused; index++) {
+      await call("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+      await call("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+      recoveryFocused = await evaluate(`document.activeElement===document.querySelector('main#main-content a[href="/sedes"]')`);
+    }
+    assert.equal(recoveryFocused, true, "la acción Ver sedes debe alcanzarse mediante teclado");
+    await call("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await call("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await waitFor(`location.pathname === "/sedes"`, "empty catalog recovery navigation");
+    assert.equal(exceptions.length, emptyCatalogErrors, "el estado vacío no debe generar excepciones inesperadas");
+    emptyCatalogResult = emptyCatalog;
+  } finally {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      for (const row of catalogRows) catalogInsert.run(...catalogColumns.map(name => row[name]));
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+    db.exec(`PRAGMA foreign_keys=${foreignKeysBefore ? "ON" : "OFF"}`);
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), [], "la fixture restaurada debe conservar sus relaciones");
+    assert.deepEqual(db.prepare("SELECT * FROM categorias ORDER BY id").all(), catalogRows, "la restauración debe conservar todas las filas originales");
+    await call("Emulation.clearDeviceMetricsOverride");
+  }
+  console.log("F51_EMPTY_CATALOG_OK", JSON.stringify({ ...emptyCatalogResult, fixtureRowsRestored: catalogRows.length, foreignKeyCheck: "clean" }));
   function snapshot() {
     const digest = createHash("sha256");
     for (const name of ["usuarios", "sedes", "contactos", "productos", "categorias", "producto_sedes",

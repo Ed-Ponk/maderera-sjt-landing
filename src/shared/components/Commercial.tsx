@@ -46,12 +46,12 @@ export function DirectContact({ product, inventory = [] }: { product?: string; i
   const current = path.startsWith("/sedes/");
   if (!selected) return (
     <details>
-      <summary className="cursor-pointer py-2">{invalid ? "Sede no válida. " : ""}Elegir sede para consultar</summary>
+      <summary className="min-h-11 cursor-pointer py-3">{invalid ? "Sede no válida. " : ""}Elegir sede para consultar</summary>
       {!branches.length && <span>Sin sedes disponibles</span>}
       {branches.map(branch => {
         const query = new URLSearchParams(params.toString());
         query.set("sede", branch.slug);
-        return <Link className="block py-2 underline" key={branch.slug}
+        return <Link className="flex min-h-11 items-center py-2 underline" key={branch.slug}
           href={current ? "/sedes/" + branch.slug : path + "?" + query.toString()}>
           {branch.nombre}{branch.esProximamente ? " · Próximamente" : ""}
         </Link>;
@@ -61,12 +61,12 @@ export function DirectContact({ product, inventory = [] }: { product?: string; i
   const state = availability(selected, inventory);
   const href = inquiry(selected, product, state);
   if (href) return (
-    <a className="block py-2 underline" href={href} target="_blank" rel="noopener noreferrer">
+    <a className="inline-flex min-h-11 items-center py-2 underline" href={href} target="_blank" rel="noopener noreferrer">
       {product ? intent[state] : "Consultar por WhatsApp"} · {selected.nombre}
     </a>
   );
   if (current) return <span>WhatsApp no disponible para {selected.nombre}</span>;
-  return <Link className="block py-2 underline" href={`/sedes/${encodeURIComponent(selected.slug)}`}>
+  return <Link className="inline-flex min-h-11 items-center py-2 underline" href={`/sedes/${encodeURIComponent(selected.slug)}`}>
     Ver datos de {selected.nombre}
   </Link>;
 }

@@ -51,6 +51,8 @@ export function MeasureTape({ label = '2" x 8" x 10\'', className }: MeasureTape
         <text
           x="848"
           y="42"
+          textLength="340"
+          lengthAdjust="spacingAndGlyphs"
           fontFamily="var(--font-stencil), var(--font-display), sans-serif"
           fontSize="28"
           fontWeight="700"

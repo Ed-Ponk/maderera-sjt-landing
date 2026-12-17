@@ -73,12 +73,17 @@ export function ProductCard({ producto }: ProductCardProps) {
         {producto.imagenUrl ? <Image
           src={producto.imagenUrl}
           unoptimized={isExternalImage(producto.imagenUrl)}
-          alt={producto.nombre}
+          alt={isExternalImage(producto.imagenUrl) ? `Imagen referencial de ${producto.nombre}` : producto.nombre}
           fill
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
           loading="lazy"
           className="object-cover group-hover:scale-105 transition-transform duration-500"
         /> : <p className="grid h-full place-items-center">Imagen no disponible</p>}
+        {producto.imagenUrl && isExternalImage(producto.imagenUrl) && (
+          <span className="absolute bottom-3 right-3 z-10 bg-surface-container-lowest/95 px-3 py-2 text-xs font-semibold text-on-surface">
+            Imagen referencial
+          </span>
+        )}
       </Link>
 
       <div className="p-5 flex flex-col flex-grow justify-between gap-4 border-t-2 border-primary">

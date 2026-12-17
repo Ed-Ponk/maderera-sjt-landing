@@ -23,19 +23,19 @@ export function SedeSelector({ sedes, withLabel = false }: SedeSelectorProps) {
   };
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
       {withLabel && (
         <span className="font-mono text-xs uppercase tracking-widest text-on-surface-variant">
           Filtrar por sede
         </span>
       )}
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2">
         <MapPin className="w-5 h-5 text-accent-deep shrink-0" />
-        <div className="relative">
+        <div className="relative min-w-0 flex-1 sm:flex-none">
           <select
             value={selected?.slug ?? ""}
             onChange={(e) => handleChange(e.target.value)}
-            className="appearance-none bg-surface-container-lowest border-2 border-outline-variant text-on-surface font-mono text-sm font-semibold py-2 pl-3 pr-9 focus:outline-none focus:border-secondary cursor-pointer transition-colors"
+            className="min-h-11 w-full max-w-full appearance-none bg-surface-container-lowest border-2 border-outline-variant text-on-surface font-mono text-sm font-semibold py-2 pl-3 pr-9 focus:outline-none focus:border-secondary cursor-pointer transition-colors sm:w-auto"
             aria-label="Seleccionar Sede"
           >
             <option value="" disabled>Elegir sede</option>

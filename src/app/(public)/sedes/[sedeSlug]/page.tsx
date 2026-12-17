@@ -112,7 +112,7 @@ export default async function SedeDetailPage({ params }: SedePageProps) {
   };
 
   return (
-    <main className="max-w-container-max mx-auto px-gutter py-8 md:py-12 flex flex-col gap-8 w-full">
+    <main id="main-content" tabIndex={-1} className="max-w-container-max mx-auto px-gutter py-8 md:py-12 flex min-w-0 flex-col gap-8 w-full">
       <JsonLd data={storeJsonLd} />
       {/* Imagen de portada */}
       {cover && (
@@ -120,18 +120,23 @@ export default async function SedeDetailPage({ params }: SedePageProps) {
           <Image
             src={cover}
             unoptimized={isExternalImage(cover)}
-            alt={`Sede ${sede.nombre}`}
+            alt={isExternalImage(cover) ? `Imagen referencial para la sede ${sede.nombre}` : `Sede ${sede.nombre}`}
             fill
             priority
             sizes="100vw"
             className="object-cover"
           />
+          {isExternalImage(cover) && (
+            <span className="absolute left-3 top-3 bg-surface-container-lowest/95 px-3 py-2 text-xs font-semibold text-on-surface">
+              Imagen referencial
+            </span>
+          )}
         </div>
       )}
 
       {/* Cabecera de sede */}
-      <div className="bg-surface-container-lowest p-8 md:p-12 border-2 border-outline-variant shadow-plate flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
-        <div>
+      <div className="bg-surface-container-lowest p-5 sm:p-8 md:p-12 border-2 border-outline-variant shadow-plate flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6 min-w-0">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-4">
             <h1 className="font-display text-5xl md:text-6xl uppercase tracking-wide text-primary">
               Sede {sede.nombre}
@@ -155,7 +160,7 @@ export default async function SedeDetailPage({ params }: SedePageProps) {
 
         <Link
           href={`/catalogo?sede=${encodeURIComponent(sede.slug)}`}
-          className="bg-secondary text-on-secondary hover:brightness-95 font-display text-lg uppercase tracking-wide py-3.5 px-6 flex items-center gap-2 shadow-plate transition-[filter] shrink-0"
+          className="bg-secondary text-on-secondary hover:brightness-95 font-display text-base sm:text-lg uppercase tracking-wide py-3.5 px-4 sm:px-6 flex min-h-11 max-w-full items-center gap-2 shadow-plate transition-[filter]"
         >
           <span>Ver productos en {sede.nombre}</span>
           <ArrowRight className="w-4 h-4" strokeWidth={2} />

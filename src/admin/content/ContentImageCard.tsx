@@ -41,7 +41,7 @@ export function ContentImageCard({ entry }: ContentImageCardProps) {
 
   return (
     <div className="bg-surface-container-lowest border-2 border-outline-variant p-5 flex flex-col gap-4">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h3 className="font-sans text-sm font-bold text-on-surface">{entry.label}</h3>
           <p className="font-mono text-xs text-on-surface-variant mt-0.5">{entry.key}</p>

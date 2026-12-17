@@ -292,7 +292,7 @@ export function RelatedProducts({
         {announcement}
       </p>
 
-      <div className="flex items-end justify-between gap-4 border-b-2 border-primary pb-4">
+      <div className="flex flex-col gap-3 border-b-2 border-primary pb-4 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
         <h2
           id={titleId}
           className={cn(
@@ -302,12 +302,12 @@ export function RelatedProducts({
         >
           {title}
         </h2>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center justify-end gap-2 sm:shrink-0">
           <button
             type="button"
             onClick={() => handleArrow(-1)}
             aria-label="Anteriores"
-            className="w-10 h-10 border-2 border-outline-variant text-on-surface hover:border-secondary hover:text-secondary flex items-center justify-center transition-colors cursor-pointer"
+            className="min-h-11 min-w-11 border-2 border-outline-variant text-on-surface hover:border-secondary hover:text-secondary flex items-center justify-center transition-colors cursor-pointer"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
@@ -315,7 +315,7 @@ export function RelatedProducts({
             type="button"
             onClick={() => handleArrow(1)}
             aria-label="Siguientes"
-            className="w-10 h-10 border-2 border-outline-variant text-on-surface hover:border-secondary hover:text-secondary flex items-center justify-center transition-colors cursor-pointer"
+            className="min-h-11 min-w-11 border-2 border-outline-variant text-on-surface hover:border-secondary hover:text-secondary flex items-center justify-center transition-colors cursor-pointer"
           >
             <ChevronRight className="w-5 h-5" />
           </button>

@@ -141,11 +141,11 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   };
 
   return (
-    <main className="max-w-container-max mx-auto px-gutter py-8 md:py-12 flex flex-col gap-8 w-full">
+    <main id="main-content" tabIndex={-1} className="max-w-container-max mx-auto px-gutter py-8 md:py-12 flex min-w-0 flex-col gap-8 w-full">
       <JsonLd data={productJsonLd} />
       <JsonLd data={breadcrumbJsonLd} />
       {/* Breadcrumb */}
-      <nav className="flex items-center gap-2 font-mono text-xs text-on-surface-variant" aria-label="Ruta de navegación">
+      <nav className="flex min-w-0 flex-wrap items-center gap-2 font-mono text-xs text-on-surface-variant" aria-label="Ruta de navegación">
         <Link href="/" className="hover:text-secondary transition-colors">
           Inicio
         </Link>
@@ -157,9 +157,9 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
         <span className="font-semibold text-primary">{producto.nombre}</span>
       </nav>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 bg-surface-container-lowest p-6 md:p-10 border-2 border-outline-variant shadow-plate">
+      <div className="grid min-w-0 grid-cols-1 lg:grid-cols-2 gap-6 md:gap-10 bg-surface-container-lowest p-4 sm:p-6 md:p-10 border-2 border-outline-variant shadow-plate">
         {/* Despiece visual */}
-        <div>
+        <div className="min-w-0">
           <div className="relative w-full aspect-square bg-surface-variant overflow-hidden border-2 border-outline-variant">
             <span className="absolute top-4 right-4 z-10 bg-secondary text-on-secondary font-sans font-bold uppercase text-sm tracking-wide px-3 py-1.5 shadow-plate">
               Ficha Técnica
@@ -167,12 +167,19 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
             {displayImage(producto.imagenUrl, "productos") ? <Image
               src={displayImage(producto.imagenUrl, "productos")}
               unoptimized={isExternalImage(displayImage(producto.imagenUrl, "productos"))}
-              alt={producto.nombre}
+              alt={isExternalImage(displayImage(producto.imagenUrl, "productos"))
+                ? `Imagen referencial de ${producto.nombre}`
+                : producto.nombre}
               fill
               sizes="(max-width: 1024px) 100vw, 50vw"
               priority
               className="object-cover"
             /> : <p className="grid h-full place-items-center">Imagen no disponible</p>}
+            {isExternalImage(displayImage(producto.imagenUrl, "productos")) && (
+              <span className="absolute bottom-3 left-3 z-10 bg-surface-container-lowest/95 px-3 py-2 text-xs font-semibold text-on-surface">
+                Imagen referencial
+              </span>
+            )}
           </div>
           {producto.medidasDisplay && (
             <MeasureTape label={producto.medidasDisplay} className="w-full h-12 block mt-4" />
@@ -180,7 +187,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
         </div>
 
         {/* Detalle y acciones */}
-        <div className="flex flex-col justify-between gap-6">
+        <div className="min-w-0 flex flex-col justify-between gap-6">
           <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <span className="font-sans font-bold uppercase text-sm tracking-wide bg-primary text-on-primary px-3 py-1.5">
@@ -219,7 +226,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
             </div>
 
             {mmRows.length > 0 && (
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-3 sm:gap-4">
                 {mmRows.map((r) => (
                   <div key={r.label} className="border-2 border-outline-variant p-3 flex flex-col gap-1 bg-surface-container-lowest">
                     <span className="font-mono text-xs uppercase tracking-widest text-on-surface-variant">

@@ -120,7 +120,7 @@ export default async function HomePage() {
   }));
 
   return (
-    <main className="flex-grow">
+    <main id="main-content" tabIndex={-1} className="flex-grow min-w-0">
       <JsonLd
         data={{
           "@context": "https://schema.org",
@@ -135,7 +135,7 @@ export default async function HomePage() {
       <section className="grid grid-cols-1 lg:grid-cols-12">
         <div className="lg:col-span-6 bg-background flex flex-col justify-center px-gutter py-16 lg:py-24 lg:pl-[max(24px,calc((100vw-1280px)/2))]">
           <div className="max-w-xl">
-            <h1 className="font-display text-5xl md:text-7xl leading-[0.95] tracking-wide text-primary">
+            <h1 className="font-display text-4xl sm:text-5xl md:text-7xl leading-[0.95] tracking-wide text-primary">
               Forjando Calidad,
               <br />
               Construyendo
@@ -150,14 +150,14 @@ export default async function HomePage() {
             <div className="mt-10 flex flex-wrap items-center gap-4">
               <BranchLink
                 href="/catalogo"
-                className="inline-flex items-center gap-3 bg-secondary text-on-secondary font-display text-xl uppercase tracking-wide px-8 py-4 shadow-plate hover:brightness-95 transition-[filter]"
+                className="inline-flex min-h-11 w-full sm:w-auto justify-center items-center gap-3 bg-secondary text-on-secondary font-display text-lg md:text-xl uppercase tracking-wide px-4 sm:px-8 py-4 shadow-plate hover:brightness-95 transition-[filter]"
               >
                 Ver Catálogo
                 <ArrowRight className="w-5 h-5" />
               </BranchLink>
               <BranchLink
                 href="/sedes"
-                className="inline-flex items-center gap-2 border-2 border-primary text-primary font-display text-xl uppercase tracking-wide px-8 py-[14px] hover:bg-primary hover:text-on-primary transition-colors"
+                className="inline-flex min-h-11 w-full sm:w-auto justify-center items-center gap-2 border-2 border-primary text-primary font-display text-lg md:text-xl uppercase tracking-wide px-4 sm:px-8 py-3 hover:bg-primary hover:text-on-primary transition-colors"
               >
                 Nuestras Sedes
               </BranchLink>
@@ -172,12 +172,17 @@ export default async function HomePage() {
           <Image
             src={heroImg}
             unoptimized={isExternalImage(heroImg)}
-            alt="Madera estructural apilada en el aserradero de Maderera San Judas Tadeo"
+            alt={isExternalImage(heroImg) ? "Imagen referencial de madera apilada" : "Madera apilada"}
             fill
             priority
             sizes="(max-width: 1024px) 100vw, 50vw"
             className="object-cover"
           />
+          {isExternalImage(heroImg) && (
+            <span className="absolute bottom-20 left-3 bg-surface-container-lowest/95 px-3 py-2 text-xs font-semibold text-on-surface">
+              Imagen referencial
+            </span>
+          )}
           <div className="absolute top-5 right-5 bg-secondary text-on-secondary font-sans font-bold uppercase text-base tracking-wide px-4 py-2 rotate-1 shadow-plate">
             Disponibilidad por sede
           </div>
@@ -222,6 +227,11 @@ export default async function HomePage() {
                     className="object-cover transition-transform duration-700 group-hover:scale-105"
                     aria-hidden
                   />}
+                  {catImg && isExternalImage(catImg) && (
+                    <span className="absolute bottom-3 right-3 z-10 bg-surface-container-lowest/95 px-3 py-2 text-xs font-semibold text-on-surface">
+                      Imagen referencial
+                    </span>
+                  )}
                   <div className="absolute top-4 left-4 bg-background text-primary font-sans font-bold uppercase text-sm tracking-wide px-3 py-1.5 border border-outline-variant shadow-sm">
                     {cat.tag}
                   </div>

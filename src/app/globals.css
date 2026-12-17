@@ -15,9 +15,14 @@ body {
   font-family: var(--font-sans), sans-serif;
 }
 
+:focus-visible {
+  outline: 3px solid #26261f;
+  outline-offset: 3px;
+}
+
 ::selection {
   background-color: #e05e16;
-  color: #331b03;
+  color: #301803;
 }
 
 .scrollbar-hide {

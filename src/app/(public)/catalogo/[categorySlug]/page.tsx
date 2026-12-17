@@ -91,7 +91,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
       .map((key) => [key, singleSearchValue(rawFilters[key as keyof typeof rawFilters])])
   );
   if (Object.values(parsed).some((value) => !value.valid)) {
-    return <main className="p-8">Filtros inválidos. <a href={"/catalogo/" + categoria.slug}>Limpiar filtros</a></main>;
+    return <main id="main-content" tabIndex={-1} className="p-8">Filtros inválidos. <a href={"/catalogo/" + categoria.slug}>Limpiar filtros</a></main>;
   }
 
   const filter = (key: string) => (parsed[key] as { valid: true; value: string | undefined }).value;
@@ -101,7 +101,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
   const largoMm = dimensions(filter("largoMin"), filter("largoMax"));
 
   if (espesorMm === null || anchoMm === null || largoMm === null || !validWoodFilter(maderaValue)) {
-    return <main className="p-8">Filtros inválidos. <a href={"/catalogo/" + categoria.slug}>Limpiar filtros</a></main>;
+    return <main id="main-content" tabIndex={-1} className="p-8">Filtros inválidos. <a href={"/catalogo/" + categoria.slug}>Limpiar filtros</a></main>;
   }
 
   const maderasRaw = await prisma.producto.findMany({
@@ -145,7 +145,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
   }));
 
   return (
-    <main className="max-w-container-max mx-auto px-gutter py-8 md:py-12 flex flex-col lg:flex-row gap-8 w-full">
+    <main id="main-content" tabIndex={-1} className="max-w-container-max mx-auto px-gutter py-8 md:py-12 flex flex-col lg:flex-row gap-8 w-full min-w-0">
       <JsonLd
         data={{
           "@context": "https://schema.org",
@@ -165,7 +165,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
       <CategoryNav activeCategorySlug={categorySlug} />
 
       {/* Área Principal de Productos */}
-      <section className="flex-grow flex flex-col gap-6 w-full">
+      <section className="flex-grow min-w-0 flex flex-col gap-6 w-full">
         {/* Cabecera de Categoría */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 border-b-2 border-primary pb-6">
           <div>

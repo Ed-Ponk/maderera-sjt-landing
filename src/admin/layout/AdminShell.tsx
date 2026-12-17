@@ -42,8 +42,14 @@ export function AdminShell({ usuario, children }: AdminShellProps) {
   const items = NAV.filter((i) => !i.adminOnly || usuario.rol === "ADMIN");
 
   return (
-    <div className="min-h-screen flex bg-surface-container-low">
-      <aside className="w-60 shrink-0 bg-primary text-on-primary flex flex-col">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-surface-container-low">
+      <a
+        href="#admin-main"
+        className="sr-only fixed left-3 top-3 z-50 bg-surface-container-lowest px-4 py-3 font-semibold text-on-surface focus:not-sr-only"
+      >
+        Saltar al contenido principal
+      </a>
+      <aside className="w-full lg:w-60 lg:shrink-0 bg-primary text-on-primary flex flex-col">
         <div className="p-5 border-b-2 border-on-primary/20">
           <p className="font-display text-2xl uppercase tracking-wide text-on-primary">
             Panel
@@ -52,7 +58,7 @@ export function AdminShell({ usuario, children }: AdminShellProps) {
             San Judas Tadeo
           </p>
         </div>
-        <nav className="flex-1 p-3 flex flex-col gap-1">
+        <nav aria-label="Navegación del panel" className="flex-1 min-w-0 p-3 flex flex-row lg:flex-col gap-1 overflow-x-auto">
           {items.map((item) => {
             const active =
               pathname === item.href || pathname.startsWith(item.href + "/");
@@ -61,7 +67,7 @@ export function AdminShell({ usuario, children }: AdminShellProps) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex items-center gap-3 px-3 py-2.5 font-sans text-sm font-medium transition-colors",
+                  "flex min-h-11 min-w-max items-center gap-3 px-3 py-3 font-sans text-sm font-medium transition-colors",
                   active
                     ? "bg-on-primary/10 text-on-primary"
                     : "text-on-primary-container hover:bg-on-primary/5 hover:text-on-primary"
@@ -82,13 +88,13 @@ export function AdminShell({ usuario, children }: AdminShellProps) {
           </span>
           <button
             onClick={() => signOut({ callbackUrl: "/admin/login" })}
-            className="flex items-center gap-2 font-sans text-sm text-error hover:underline cursor-pointer"
+            className="flex min-h-11 items-center gap-2 px-2 font-sans text-sm text-error hover:underline cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
             Salir
           </button>
         </header>
-        <main className="flex-1 p-6">{children}</main>
+        <main id="admin-main" tabIndex={-1} className="flex-1 min-w-0 p-4 sm:p-6">{children}</main>
       </div>
     </div>
   );

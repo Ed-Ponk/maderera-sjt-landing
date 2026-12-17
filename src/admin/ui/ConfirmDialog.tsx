@@ -110,7 +110,7 @@ export function ConfirmDialog({
               type="button"
               onClick={onCancel}
               disabled={busy}
-              className="border-2 border-outline-variant font-sans text-sm font-bold uppercase tracking-wide py-2 px-5 text-on-surface hover:border-primary disabled:opacity-60 cursor-pointer"
+              className="min-h-11 border-2 border-outline-variant font-sans text-sm font-bold uppercase tracking-wide py-2 px-5 text-on-surface hover:border-primary disabled:opacity-60 cursor-pointer"
             >
               Cancelar
             </button>
@@ -118,7 +118,7 @@ export function ConfirmDialog({
               type="button"
               onClick={onConfirm}
               disabled={busy}
-              className="bg-error text-on-error font-sans text-sm font-bold uppercase tracking-wide py-2 px-5 disabled:opacity-60 cursor-pointer"
+              className="min-h-11 bg-error text-on-error font-sans text-sm font-bold uppercase tracking-wide py-2 px-5 disabled:opacity-60 cursor-pointer"
             >
               {busy ? "Eliminando…" : confirmarLabel}
             </button>
