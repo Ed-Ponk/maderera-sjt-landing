@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check, RefreshCw } from "lucide-react";
 import { ImageUploader } from "@/admin/productos/ImageUploader";
 import { updateSiteContent, type ContentActionResult } from "./actions";
+import { MaterialIllustration } from "@/shared/components/visual/MaterialIllustration";
 
 interface ContentImageCardProps {
   entry: {
@@ -19,11 +20,11 @@ interface ContentImageCardProps {
 
 export function ContentImageCard({ entry }: ContentImageCardProps) {
   const router = useRouter();
-  const [images, setImages] = useState<string[]>([entry.current]);
+  const [images, setImages] = useState<string[]>(entry.current ? [entry.current] : []);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  const pendingUrl = images[images.length - 1];
+  const pendingUrl = images[images.length - 1] ?? "";
   const hasChanges = pendingUrl !== entry.current;
 
   async function handleSave() {
@@ -54,12 +55,21 @@ export function ContentImageCard({ entry }: ContentImageCardProps) {
         )}
       </div>
 
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={pendingUrl}
-        alt={entry.label}
-        className="w-full h-40 object-cover border-2 border-outline-variant"
-      />
+      {pendingUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={pendingUrl}
+          alt={entry.label}
+          className="w-full h-40 object-cover border-2 border-outline-variant"
+        />
+      ) : (
+        <div className="relative h-40 overflow-hidden border-2 border-outline-variant bg-surface-container-low">
+          <MaterialIllustration kind="generic" className="h-full w-full" />
+          <span className="absolute bottom-2 left-2 bg-surface-container-lowest px-2 py-1 font-mono text-[11px] uppercase tracking-wide text-on-surface">
+            Sin imagen configurada
+          </span>
+        </div>
+      )}
 
       <ImageUploader target="contenido" images={images} onChange={setImages} />
 

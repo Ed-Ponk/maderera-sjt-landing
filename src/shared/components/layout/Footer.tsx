@@ -104,7 +104,7 @@ export function Footer({
             className="text-on-primary-container hover:text-on-primary transition-colors w-fit">
             {c.nombre}
           </BranchLink>)}
-          <BranchLink href="/nosotros">Nosotros y Servicios</BranchLink>
+          <BranchLink href="/nosotros">Nosotros</BranchLink>
         </div>
 
         {/* Sedes */}

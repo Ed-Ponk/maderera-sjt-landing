@@ -2,17 +2,16 @@ import { DirectContact } from "@/shared/components/Commercial";
 import type { Metadata } from "next";
 import Image from "next/image";
 import {
-  Leaf,
-  BadgeCheck,
+  Layers,
   Handshake,
-  Scissors,
   Ruler,
-  Wrench,
-  Truck,
+  Headset,
+  Store,
 } from "lucide-react";
-import { MeasureTape } from "@/shared/components/visual/MeasureTape";
 import { getContentImages } from "@/admin/content/content";
 import { isExternalImage } from "@/admin/lib/image-reference";
+import { publicDisplayImage } from "@/shared/lib/public-image";
+import { CorporateComposition } from "@/shared/components/visual/CorporateComposition";
 
 export const metadata: Metadata = {
   title: "Nosotros y Servicios | Maderera San Judas Tadeo",
@@ -37,42 +36,42 @@ export const metadata: Metadata = {
 
 const VALUES = [
   {
-    icon: Leaf,
-    title: "Sostenibilidad",
-    desc: "Gestión responsable de los recursos forestales, asegurando un ciclo de vida orgánico y el respeto absoluto por el entorno natural del cual extraemos nuestra fuerza.",
+    icon: Layers,
+    title: "Madera y triplay",
+    desc: "Comercializamos productos de madera y triplay para distintos proyectos.",
   },
   {
-    icon: BadgeCheck,
-    title: "Calidad Inflexible",
-    desc: "Selección rigurosa y procesos de secado precisos. Proveemos materiales que cumplen con los estándares arquitectónicos más exigentes, garantizando estabilidad estructural.",
+    icon: Ruler,
+    title: "Características de producto",
+    desc: "Consulta en el catálogo las medidas y características registradas para cada producto.",
   },
   {
     icon: Handshake,
-    title: "Tradición de Servicio",
-    desc: "Relaciones a largo plazo forjadas en la confianza. Nuestro conocimiento heredado se traduce en asesoría experta para cada uno de sus proyectos constructivos.",
+    title: "Atención comercial",
+    desc: "Elige una sede y comunícate por el canal de atención disponible.",
   },
 ];
 
 const SERVICES = [
   {
-    icon: Scissors,
-    title: "Corte a Medida",
-    desc: "Precisión milimétrica en el despiece de tableros y listones según las especificaciones exactas de sus planos estructurales.",
+    icon: Layers,
+    title: "Catálogo",
+    desc: "Explora los productos incluidos en el catálogo.",
   },
   {
     icon: Ruler,
-    title: "Dimensionado",
-    desc: "Cepillado y calibrado industrial para asegurar grosores y anchos uniformes, vital para ensamblajes arquitectónicos perfectos.",
+    title: "Características",
+    desc: "Revisa las medidas y los detalles publicados en cada ficha de producto.",
   },
   {
-    icon: Wrench,
-    title: "Asesoría Técnica",
-    desc: "Nuestros especialistas evalúan sus requerimientos de carga, humedad y estética para recomendar la especie maderable idónea.",
+    icon: Store,
+    title: "Disponibilidad por sede",
+    desc: "Consulta el estado indicado para cada producto en cada sede.",
   },
   {
-    icon: Truck,
-    title: "Entregas a Domicilio",
-    desc: "Logística especializada para transportar volúmenes pesados directamente a obra, manteniendo la integridad del material.",
+    icon: Headset,
+    title: "Atención comercial",
+    desc: "Elige una sede para iniciar una consulta por el canal comercial disponible.",
   },
 ];
 
@@ -80,8 +79,8 @@ const SERVICES = [
 
 export default async function NosotrosPage() {
   const content = await getContentImages();
-  const imagenPrincipal = content["nosotros_imagen_1"] ?? "https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=1200&q=80";
-  const imagenHistoria = content["nosotros_imagen_2"] ?? "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=1000&q=80";
+  const imagenPrincipal = publicDisplayImage(content["nosotros_imagen_1"], "contenido");
+  const imagenHistoria = publicDisplayImage(content["nosotros_imagen_2"], "contenido");
 
   return (
     <main id="main-content" tabIndex={-1} className="min-w-0">
@@ -90,75 +89,55 @@ export default async function NosotrosPage() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
           <div>
             <h1 className="font-display text-4xl sm:text-5xl md:text-7xl leading-[0.95] tracking-wide text-primary">
-              Forjando Calidad,
-              <br />
-              <span className="text-on-surface-variant">
-                Construyendo Confianza.
-              </span>
+              Maderera San Judas Tadeo
             </h1>
             <p className="mt-8 text-lg text-on-surface-variant leading-relaxed max-w-xl">
-              Desde el corazón del bosque hasta su proyecto. Somos el puente
-              entre la naturaleza cruda y la ingeniería profesional en el norte
-              del Perú, ofreciendo maderas de la más alta integridad estructural.
+              Maderera San Judas Tadeo es una empresa dedicada a la comercialización
+              de madera y triplay, orientada a atender las necesidades de sus
+              clientes en diferentes proyectos.
             </p>
           </div>
-          <div className="relative min-w-0 h-[420px] lg:h-[560px] overflow-hidden border-2 border-outline-variant shadow-plate-lg">
-            <Image
-              src={imagenPrincipal}
-              unoptimized={isExternalImage(imagenPrincipal)}
-              alt={isExternalImage(imagenPrincipal) ? "Imagen referencial de madera apilada" : "Madera apilada"}
-              fill
-              priority
-              sizes="(max-width: 1024px) 100vw, 50vw"
-              className="object-cover"
-            />
-            {isExternalImage(imagenPrincipal) && (
-              <span className="absolute left-3 top-3 bg-surface-container-lowest/95 px-3 py-2 text-xs font-semibold text-on-surface">
-                Imagen referencial
-              </span>
-            )}
-            <MeasureTape label="TALARA · PAITA · CHICLAYO" className="absolute inset-x-0 bottom-0 w-full h-[52px] block" />
-          </div>
+          {imagenPrincipal ? (
+            <div className="relative min-w-0 h-[420px] lg:h-[560px] overflow-hidden border-2 border-outline-variant shadow-plate-lg">
+              <Image src={imagenPrincipal} unoptimized={isExternalImage(imagenPrincipal)} alt="" aria-hidden="true" fill
+                priority sizes="(max-width: 1024px) 100vw, 50vw" className="object-cover" />
+            </div>
+          ) : (
+            <CorporateComposition variant="about" className="h-[420px] lg:h-[560px]" />
+          )}
         </div>
       </section>
 
       {/* Historia */}
       <section className="bg-surface-container-low border-y-2 border-outline-variant">
         <div className="max-w-container-max mx-auto px-gutter py-16 md:py-24 grid grid-cols-1 md:grid-cols-12 gap-12 items-center">
-          <div className="md:col-span-5 relative h-[420px] md:h-[620px] border-2 border-outline-variant shadow-plate-lg overflow-hidden">
-            <Image
-              src={imagenHistoria}
-              unoptimized={isExternalImage(imagenHistoria)}
-              alt=""
-              fill
-              sizes="(max-width: 768px) 100vw, 50vw"
-              className="object-cover"
-              aria-hidden
-            />
-            {isExternalImage(imagenHistoria) && (
-              <span className="absolute left-3 top-3 bg-surface-container-lowest/95 px-3 py-2 text-xs font-semibold text-on-surface">
-                Imagen referencial
-              </span>
+          <div className="md:col-span-5">
+            {imagenHistoria ? (
+              <div className="relative h-[420px] md:h-[620px] border-2 border-outline-variant shadow-plate-lg overflow-hidden">
+                <Image src={imagenHistoria} unoptimized={isExternalImage(imagenHistoria)} alt="" aria-hidden="true" fill
+                  sizes="(max-width: 768px) 100vw, 50vw" className="object-cover" />
+              </div>
+            ) : (
+              <CorporateComposition variant="details" className="h-[420px] md:h-[620px]" />
             )}
           </div>
           <div className="md:col-span-6 md:col-start-7">
             <h2 className="font-display text-4xl md:text-6xl uppercase tracking-wide text-primary leading-[0.95]">
-              Raíces Profundas, Visión Moderna.
+              Información para tus proyectos
             </h2>
             <div className="mt-8 space-y-6 text-base text-on-surface-variant leading-relaxed">
               <p>
-                Fundada con el compromiso de proveer los mejores materiales a
-                las firmas constructoras y arquitectos de Piura y Chiclayo.
-                Maderera San Judas Tadeo comenzó como un aserradero local y ha
-                evolucionado hasta convertirse en el referente regional en
-                maderas nacionales e importadas.
+                Brindamos información sobre las características, medidas y
+                disponibilidad de nuestros productos mediante nuestros canales
+                de atención comercial.
               </p>
               <p>
-                Nuestra filosofía se basa en el respeto por la materia prima y
-                la precisión en la entrega. Cada pieza de madera que procesamos
-                lleva consigo el peso de nuestra tradición y la garantía de una
-                calidad inflexible, diseñada para soportar el paso del tiempo y
-                las exigencias de la ingeniería moderna.
+                Nuestro propósito es facilitar la elección de materiales mediante
+                una comunicación clara y una atención cercana.
+              </p>
+              <p>
+                Te invitamos a conocer nuestro catálogo y contactar con la sede
+                de tu preferencia.
               </p>
             </div>
           </div>
@@ -168,7 +147,7 @@ export default async function NosotrosPage() {
       {/* Valores — Hoja de control */}
       <section className="max-w-container-max mx-auto px-gutter py-16 md:py-24">
         <h2 className="font-display text-4xl md:text-6xl uppercase tracking-wide text-primary">
-          Nuestros Valores Fundamentales
+          Qué puedes consultar
         </h2>
         <div className="mt-12 border-t-2 border-primary">
           {VALUES.map((v, i) => {
@@ -204,12 +183,12 @@ export default async function NosotrosPage() {
           <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 border-b-2 border-primary-container pb-8">
             <div>
               <h2 className="font-display text-4xl md:text-6xl uppercase tracking-wide text-on-primary">
-                Servicios de Valor Añadido
+                Productos y atención comercial
               </h2>
             </div>
             <p className="text-on-primary-container text-sm max-w-md leading-relaxed">
-              Optimizamos sus procesos constructivos mediante soluciones a
-              medida, ejecutadas con precisión industrial.
+              Explora el catálogo, revisa la información publicada y contacta
+              con la sede de tu preferencia.
             </p>
           </div>
 

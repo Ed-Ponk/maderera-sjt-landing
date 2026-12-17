@@ -164,7 +164,9 @@ try {
   await evaluate(`document.querySelector('a[href="/producto/relacionado?sede=beta"]').click()`);
   await waitFor('location.pathname === "/producto/relacionado"');
   await verify("beta", "Disponibilidad por confirmar", "51900000002", "Beta");
-  await waitFor('document.querySelector("main").textContent.includes("Imagen no disponible")');
+  await waitFor('Boolean(document.querySelector("main [data-material-illustration=generic]") && document.querySelector("main h1")?.textContent.trim()==="Relacionado")');
+  assert.equal(await evaluate('document.querySelector("main > div.grid > div:first-child img")'), null,
+    "el fallback neutral no debe conservar una fotografía referencial");
   for (const slug of ["oculta", "invalida", "sin-canal", "futura"]) {
     await navigate(product + "?sede=" + slug);
     await verify(["oculta","invalida"].includes(slug) ? "" : slug,

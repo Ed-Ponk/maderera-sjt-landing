@@ -12,6 +12,7 @@ import { dimensions } from "@/shared/lib/commercial";
 import { toAbsoluteUrl } from "@/shared/lib/site-url";
 import { JsonLd } from "@/shared/components/JsonLd";
 import { singleSearchValue, validWoodFilter } from "@/shared/lib/catalog-filters";
+import { publicDisplayImage } from "@/shared/lib/public-image";
 import type { Metadata } from "next";
 
 export const revalidate = 300;
@@ -131,7 +132,7 @@ export default async function CategoryPage({ params, searchParams }: PageProps) 
     nombre: p.nombre,
     slug: p.slug,
     descripcion: p.descripcion,
-    imagenUrl: displayImage(p.imagenUrl, "productos"),
+    imagenUrl: publicDisplayImage(p.imagenUrl, "productos"),
     tipoProducto: p.tipoProducto,
     destacado: p.destacado,
     tipoMadera: p.tipoMadera,

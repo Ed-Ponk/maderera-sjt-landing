@@ -4,6 +4,8 @@ import { crc32 } from "node:zlib";
 import sharp from "sharp";
 import { geometry, MAX_BODY_BYTES, MAX_UPLOAD_BYTES, readBody, readImage, multipartHeaders } from "../src/admin/lib/image-input";
 import { transformImage, withinDeadline, withImageSlot } from "../src/admin/lib/image-processing";
+import { isKnownReferentialImage, publicDisplayImage } from "../src/shared/lib/public-image";
+import { materialKindForCategorySlug } from "../src/shared/components/visual/MaterialIllustration";
 
 const headers = { "content-type":"multipart/form-data; boundary=fixture" };
 const url = "http://localhost/";
@@ -38,6 +40,26 @@ it("limita bytes reales, fragmentos, cancelación y plazo", async () => {
   await assert.rejects(withImageSlot(()=>readBody(req(slow()),5)),{status:408});
   assert.equal(canceled,2);
   console.log("IMAGE_BODY_LIMIT_OK");
+});
+
+it("suprime referencias fotográficas conocidas solo por coincidencia exacta en la presentación pública", () => {
+  const known = "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=1200&q=80";
+  assert.equal(isKnownReferentialImage(known), true);
+  assert.equal(publicDisplayImage(known, "productos"), "");
+  assert.equal(publicDisplayImage(known, "contenido"), "");
+  assert.equal(isKnownReferentialImage(known + "&fit=crop"), false);
+  assert.equal(publicDisplayImage(known + "&fit=crop", "productos"), known + "&fit=crop");
+
+  const uploaded = "/uploads/productos/1700000000000-123e4567-e89b-42d3-a456-426614174000.webp";
+  assert.equal(publicDisplayImage(uploaded, "productos"), uploaded);
+  assert.equal(publicDisplayImage(uploaded, "sedes"), "");
+  assert.equal(publicDisplayImage("/images/logo_maderera_san_judas_tadeo.png", "productos"),
+    "/images/logo_maderera_san_judas_tadeo.png");
+  assert.equal(publicDisplayImage("https://invalid.example/image.png", "productos"), "");
+  assert.equal(materialKindForCategorySlug("maderas-en-tablones"), "timber");
+  assert.equal(materialKindForCategorySlug("triplays-y-procesados"), "plywood");
+  assert.equal(materialKindForCategorySlug("cualquier-categoria-valida"), "generic");
+  console.log("PUBLIC_IMAGE_PRESENTATION_OK");
 });
 
 it("requiere exactamente una parte file antes de procesar",async()=>{

@@ -16,6 +16,8 @@ import { MeasureTape } from "@/shared/components/visual/MeasureTape";
 import { ChevronRight, ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import { isExternalImage } from "@/admin/lib/image-reference";
+import { publicDisplayImage } from "@/shared/lib/public-image";
+import { MaterialIllustration } from "@/shared/components/visual/MaterialIllustration";
 
 export const revalidate = 300;
 export const dynamicParams = true;
@@ -77,6 +79,8 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     notFound();
   }
 
+  const productImage = publicDisplayImage(producto.imagenUrl, "productos");
+
   const { sedes } = await publicDirectory();
   const relacionadosBD = await prisma.producto.findMany({
     where: {
@@ -95,7 +99,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     nombre: p.nombre,
     slug: p.slug,
     descripcion: p.descripcion,
-    imagenUrl: displayImage(p.imagenUrl, "productos"),
+    imagenUrl: publicDisplayImage(p.imagenUrl, "productos"),
     tipoProducto: p.tipoProducto,
     destacado: p.destacado,
     tipoMadera: p.tipoMadera,
@@ -164,22 +168,15 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
             <span className="absolute top-4 right-4 z-10 bg-secondary text-on-secondary font-sans font-bold uppercase text-sm tracking-wide px-3 py-1.5 shadow-plate">
               Ficha Técnica
             </span>
-            {displayImage(producto.imagenUrl, "productos") ? <Image
-              src={displayImage(producto.imagenUrl, "productos")}
-              unoptimized={isExternalImage(displayImage(producto.imagenUrl, "productos"))}
-              alt={isExternalImage(displayImage(producto.imagenUrl, "productos"))
-                ? `Imagen referencial de ${producto.nombre}`
-                : producto.nombre}
+            {productImage ? <Image
+              src={productImage}
+              unoptimized={isExternalImage(productImage)}
+              alt={producto.nombre}
               fill
               sizes="(max-width: 1024px) 100vw, 50vw"
               priority
               className="object-cover"
-            /> : <p className="grid h-full place-items-center">Imagen no disponible</p>}
-            {isExternalImage(displayImage(producto.imagenUrl, "productos")) && (
-              <span className="absolute bottom-3 left-3 z-10 bg-surface-container-lowest/95 px-3 py-2 text-xs font-semibold text-on-surface">
-                Imagen referencial
-              </span>
-            )}
+            /> : <MaterialIllustration kind="generic" className="h-full w-full" />}
           </div>
           {producto.medidasDisplay && (
             <MeasureTape label={producto.medidasDisplay} className="w-full h-12 block mt-4" />

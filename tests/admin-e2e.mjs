@@ -7,7 +7,7 @@ import { once } from "node:events";
 
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes } from "node:crypto";
-import { readFileSync, readdirSync, realpathSync, lstatSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
 
 const root = process.env.TMPDIR;
 assert.match(root ?? "", /^\/tmp\/sjt-test-[a-zA-Z0-9_-]+$/);
@@ -24,6 +24,7 @@ assert.equal(realpathSync(images), images);
 assert.equal(lstatSync(dbPath).nlink, 1);
 const seller = "ventas@example.invalid";
 const sellerPassword = process.env.SELLER_PASSWORD;
+const captureDir = process.env.SJT_CAPTURE_DIR;
 assert.ok(sellerPassword);
 const origin = process.env.AUTH_URL;
 const chromium = process.env.SJT_CHROMIUM;
@@ -195,6 +196,35 @@ try {
       }
     }
   };
+  const capture = async (name, path, width, height, fixtureState) => {
+    if (!captureDir) return;
+    mkdirSync(captureDir, { recursive: true, mode: 0o700 });
+    await call("Emulation.setDeviceMetricsOverride", {
+      width, height, deviceScaleFactor: 1, mobile: width < 768, screenWidth: width, screenHeight: height,
+    });
+    await goto(path);
+    await evaluate("document.fonts.ready.then(() => true)");
+    const { data } = await call("Page.captureScreenshot", { format: "png", fromSurface: true, captureBeyondViewport: false });
+    const png = Buffer.from(data, "base64");
+    const file = `${name}-${width}x${height}.png`;
+    const output = captureDir + "/" + file;
+    writeFileSync(output, png, { mode: 0o600 });
+    const validPng = png.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    assert.equal(validPng, true, `firma PNG inválida: ${file}`);
+    const record = {
+      file, route: path, mainHeading: await evaluate(`document.querySelector("main h1")?.textContent.trim() ?? ""`),
+      viewport: { width, height }, dpr: 1, fixture: "SQLite sintética del smoke de Fase 5",
+      brandAsset: "logo oficial versionado del repositorio; resto de datos sintéticos",
+      session: "anónima para rutas públicas", branchContext: path.includes("sede=sjt-test") ? "sede sintética explícita" : "sin selección explícita",
+      quotations: process.env.QUOTATIONS_ENABLED, photoCondition: fixtureState,
+      bytes: png.length, pngDimensions: { width: png.readUInt32BE(16), height: png.readUInt32BE(20) },
+      sha256: createHash("sha256").update(png).digest("hex"),
+    };
+    assert.deepEqual(record.pngDimensions, { width, height }, `dimensiones PNG inesperadas: ${file}`);
+    captureManifest.push(record);
+    writeFileSync(captureDir + "/manifest.json", JSON.stringify({ captures: captureManifest }, null, 2) + "\n", { mode: 0o600 });
+  };
+  const captureManifest = [];
   const setNative = async (selector, value) => {
     await waitFor(`!!document.querySelector(${JSON.stringify(selector)})`, selector);
     await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)}); const proto=el.tagName==='TEXTAREA'?window.HTMLTextAreaElement.prototype:window.HTMLInputElement.prototype; const setter=Object.getOwnPropertyDescriptor(proto,'value').set; el.focus(); setter.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
@@ -257,6 +287,165 @@ try {
       assert.equal(await evaluate("window.__sjtJsonLdExecuted"), undefined);
       console.log("JSONLD_ADVERSARIAL_SAFE_OK");
     }
+  }
+
+  await goto("/");
+  const homeCopy = await evaluate(`(()=>({
+    heading: document.querySelector('main h1')?.innerText.trim(),
+    description: document.querySelector('main h1')?.parentElement?.querySelector('p')?.innerText.trim(),
+    actions: [...document.querySelectorAll('main h1 ~ div a')].map(a=>{
+      const url=new URL(a.href,location.origin);
+      return {text:a.innerText.trim(),path:url.pathname,sede:url.searchParams.get('sede')};
+    }),
+    visibleText: document.querySelector('main')?.innerText ?? ''
+  }))()`);
+  assert.equal(homeCopy.heading, "Madera y triplay para tus proyectos.");
+  assert.match(homeCopy.description, /Conoce nuestros tablones de madera y triplay/);
+  assert.deepEqual(homeCopy.actions, [
+    { text: "EXPLORAR CATÁLOGO", path: "/catalogo", sede: "sjt-test" },
+    { text: "CONOCER NUESTRAS SEDES", path: "/sedes", sede: "sjt-test" },
+  ]);
+  for (const unsupported of ["Calidad Garantizada", "Calidad Premium", "Precios de Fábrica", "Despacho a obra y taller", "Puntos de despacho oficiales"]) {
+    assert.equal(homeCopy.visibleText.includes(unsupported), false, `afirmación visible pendiente de respaldo: ${unsupported}`);
+  }
+
+  await goto("/nosotros");
+  const aboutCopy = await evaluate(`(()=>({
+    heading: document.querySelector('main h1')?.innerText.trim(),
+    visibleText: document.querySelector('main')?.innerText ?? ''
+  }))()`);
+  assert.equal(aboutCopy.heading, "Maderera San Judas Tadeo");
+  assert.match(aboutCopy.visibleText, /empresa dedicada a la comercialización de madera y triplay/);
+  assert.match(aboutCopy.visibleText, /Nuestro propósito es facilitar la elección de materiales/);
+  for (const unsupported of ["referente regional", "Sostenibilidad", "Calidad Inflexible", "Entregas a Domicilio", "asesoría experta"]) {
+    assert.equal(aboutCopy.visibleText.toLowerCase().includes(unsupported.toLowerCase()), false,
+      `afirmación visible pendiente de respaldo: ${unsupported}`);
+  }
+  console.log("F521_NEUTRAL_CORPORATE_COPY_OK");
+
+  const visualDb = new DatabaseSync(dbPath);
+  const contentKeys = ["inicio_hero_imagen", "inicio_categoria_madera_imagen", "nosotros_imagen_1", "nosotros_imagen_2"];
+  const originalContent = new Map(contentKeys.map(key => [key,
+    visualDb.prepare("SELECT value, updatedAt FROM site_content WHERE key=?").get(key) ?? null]));
+  const referenceProduct = visualDb.prepare("SELECT id, imagenUrl FROM productos WHERE slug=?").get("relacionado");
+  const referenceBranch = visualDb.prepare("SELECT id, imagenUrl FROM sedes WHERE id=?").get("sjt-test");
+  assert.ok(referenceProduct && referenceBranch, "las filas visuales sintéticas requeridas deben existir");
+  const setContent = visualDb.prepare("INSERT INTO site_content(key,value,updatedAt) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updatedAt=excluded.updatedAt");
+  const deleteContent = visualDb.prepare("DELETE FROM site_content WHERE key=?");
+  try {
+    await goto("/");
+    const baselineVisual = await evaluate(`(()=>({
+      composition:!!document.querySelector('[data-company-composition="home"]'),
+      materialKinds:[...document.querySelectorAll('[data-material-illustration]')].map(node=>node.getAttribute('data-material-illustration')),
+      branchFallbacks:document.querySelectorAll('[data-branch-illustration]').length,
+      referentialNodes:[...document.querySelectorAll('main img')].filter(image=>image.currentSrc.includes('images.unsplash.com')).length,
+      referentialRequests:performance.getEntriesByType('resource').filter(entry=>entry.name.startsWith('https://images.unsplash.com/')).length
+    }))()`);
+    assert.equal(baselineVisual.composition, true, "sin fotografía la portada debe presentar la composición aprobada");
+    assert.ok(baselineVisual.materialKinds.includes("timber"));
+    assert.ok(baselineVisual.materialKinds.includes("plywood"));
+    assert.ok(baselineVisual.materialKinds.includes("generic"));
+    assert.ok(baselineVisual.branchFallbacks > 0, "las sedes sin fotografía deben mostrar composición informativa");
+    assert.equal(baselineVisual.referentialNodes, 0);
+    assert.equal(baselineVisual.referentialRequests, 0);
+
+    await goto("/nosotros");
+    const aboutVisual = await evaluate(`(()=>({
+      compositions:document.querySelectorAll('[data-company-composition="about"],[data-company-composition="details"]').length,
+      referentialNodes:[...document.querySelectorAll('main img')].filter(image=>image.currentSrc.includes('images.unsplash.com')).length
+    }))()`);
+    assert.equal(aboutVisual.compositions, 2, "Nosotros conserva sus dos superficies tipográficas sin fotos");
+    assert.equal(aboutVisual.referentialNodes, 0);
+
+    const knownReference = "https://images.unsplash.com/photo-1472851294608-062f824d29cc?w=1600&q=80";
+    setContent.run("inicio_hero_imagen", knownReference, new Date().toISOString());
+    setContent.run("inicio_categoria_madera_imagen", knownReference, new Date().toISOString());
+    setContent.run("nosotros_imagen_1", knownReference, new Date().toISOString());
+    setContent.run("nosotros_imagen_2", knownReference, new Date().toISOString());
+    await goto("/");
+    assert.equal(await evaluate(`!!document.querySelector('[data-company-composition="home"]')`), true,
+      "una referencia conocida persistida no sustituye la composición visual");
+    assert.equal(await evaluate(`performance.getEntriesByType('resource').filter(entry=>entry.name.startsWith('https://images.unsplash.com/')).length`), 0);
+
+    for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1440, 900]]) {
+      await capture("home", "/", width, height, "sin fotografía; referencias conocidas exactas suprimidas");
+      await capture("nosotros", "/nosotros", width, height, "sin fotografía; referencias conocidas exactas suprimidas");
+    }
+    for (const [routeName, path] of [
+      ["category-timber", "/catalogo/maderas-en-tablones"],
+      ["category-plywood", "/catalogo/triplays-y-procesados"],
+    ]) {
+      await capture(routeName, path, 390, 844, "categoría sintética; ilustración esquemática o neutral");
+      if (!captureDir) await goto(path);
+      assert.equal(await evaluate(`document.querySelector("main h1")?.textContent.trim()`),
+        routeName === "category-plywood" ? "Triplay sintético" : "Prueba",
+        `la ruta ${path} debe resolver la categoría sintética solicitada`);
+      await capture(routeName, path, 1440, 900, "categoría sintética; ilustración esquemática o neutral");
+    }
+    await capture("product-no-photo", "/producto/relacionado", 390, 844, "imagen vacía sintética");
+    await capture("product-no-photo", "/producto/relacionado", 1440, 900, "imagen vacía sintética");
+    await capture("product-valid-image", "/producto/sjt-test?sede=sjt-test", 390, 844, "logo local sintético de fixture; no fotografía empresarial");
+    await capture("product-valid-image", "/producto/sjt-test?sede=sjt-test", 1440, 900, "logo local sintético de fixture; no fotografía empresarial");
+    await capture("branch-no-photo", "/sedes/sjt-test", 390, 844, "sede sintética sin fotografía");
+    await capture("branch-no-photo", "/sedes/sjt-test", 1440, 900, "sede sintética sin fotografía");
+
+    const approvedLocalImage = "/images/logo_maderera_san_judas_tadeo.png";
+    setContent.run("inicio_hero_imagen", approvedLocalImage, new Date().toISOString());
+    setContent.run("inicio_categoria_madera_imagen", approvedLocalImage, new Date().toISOString());
+    await goto("/");
+    const contentPrecedence = await evaluate(`(()=>{
+      const sources=[...document.querySelectorAll('main img')].map(image=>decodeURIComponent(image.currentSrc));
+      return {hero:sources.some(source=>source.includes('/images/logo_maderera_san_judas_tadeo.png')),
+        category:!!document.querySelector('main a[href^="/catalogo/maderas-en-tablones"] img'),
+        imageCount:sources.length, external:performance.getEntriesByType('resource').filter(entry=>entry.name.startsWith('https://images.unsplash.com/')).length};
+    })()`);
+    assert.equal(contentPrecedence.hero, true, "el contenido administrado válido mantiene precedencia");
+    assert.equal(contentPrecedence.category, true, "la imagen administrada válida de categoría mantiene precedencia");
+    assert.equal(contentPrecedence.external, 0);
+
+    await goto("/nosotros");
+    const aboutWithReferences = await evaluate(`!!document.querySelector('[data-company-composition="about"]')`);
+    assert.equal(aboutWithReferences, true, "las referencias conocidas de Nosotros no se presentan como fotografía");
+
+    const originalProductImage = referenceProduct.imagenUrl;
+    for (const imageUrl of [knownReference, "https://invalid.example/not-an-image.png", ""]) {
+      visualDb.prepare("UPDATE productos SET imagenUrl=? WHERE id=?").run(imageUrl, referenceProduct.id);
+      await goto("/producto/relacionado");
+      const fallback = await evaluate(`(()=>{
+        const panel=document.querySelector('main > div.grid > div:first-child');
+        return {illustration:!!panel?.querySelector('[data-material-illustration="generic"]'),
+          remote:[...panel?.querySelectorAll('img')??[]].some(image=>image.currentSrc.includes('images.unsplash.com')),
+          title:document.querySelector('main h1')?.textContent.trim()};
+      })()`);
+      assert.equal(fallback.illustration, true);
+      assert.equal(fallback.remote, false);
+      assert.equal(fallback.title, "Relacionado");
+    }
+    visualDb.prepare("UPDATE productos SET imagenUrl=? WHERE id=?").run(originalProductImage, referenceProduct.id);
+
+    visualDb.prepare("UPDATE sedes SET imagenUrl=? WHERE id=?").run(approvedLocalImage, referenceBranch.id);
+    await goto("/sedes/sjt-test");
+    const branchPhoto = await evaluate(`({image:!!document.querySelector('main img'),illustration:!!document.querySelector('main [data-branch-illustration]')})`);
+    assert.deepEqual(branchPhoto, { image: true, illustration: false }, "la imagen válida de sede debe conservarse");
+    visualDb.prepare("UPDATE sedes SET imagenUrl=? WHERE id=?").run(referenceBranch.imagenUrl, referenceBranch.id);
+    await goto("/sedes/sjt-test");
+    assert.equal(await evaluate(`!!document.querySelector('main [data-branch-illustration]')`), true,
+      "la sede sin fotografía debe mantener su composición informativa");
+    visualDb.prepare("UPDATE sedes SET imagenUrl=? WHERE id=?").run(approvedLocalImage, referenceBranch.id);
+    await capture("branch-valid-image", "/sedes/sjt-test", 390, 844, "logo local sintético de fixture; no fotografía empresarial");
+    await capture("branch-valid-image", "/sedes/sjt-test", 1440, 900, "logo local sintético de fixture; no fotografía empresarial");
+    visualDb.prepare("UPDATE sedes SET imagenUrl=? WHERE id=?").run(referenceBranch.imagenUrl, referenceBranch.id);
+    console.log("F521_PUBLIC_IMAGE_PRESENTATION_OK");
+  } finally {
+    for (const [key, old] of originalContent) {
+      deleteContent.run(key);
+      if (old) {
+        setContent.run(key, old.value, old.updatedAt);
+      }
+    }
+    visualDb.prepare("UPDATE productos SET imagenUrl=? WHERE id=?").run(referenceProduct.imagenUrl, referenceProduct.id);
+    visualDb.prepare("UPDATE sedes SET imagenUrl=? WHERE id=?").run(referenceBranch.imagenUrl, referenceBranch.id);
+    visualDb.close();
   }
 
   // Fase 5: teclado real, nombres de filtros y reflow en viewports móviles.
@@ -902,10 +1091,19 @@ try {
     await waitFor(`!!document.querySelector('button[aria-label="Quitar imagen"]')`, "imagen de ventas");
     await clickSel('button[type="submit"]');
     await waitFor('location.pathname==="/admin/productos"', "seller create");
-    const product = db.prepare("SELECT id, imagenUrl FROM productos WHERE nombre = ?").get("Producto vendedor");
+    const product = db.prepare("SELECT id, slug, imagenUrl FROM productos WHERE nombre = ?").get("Producto vendedor");
     assert.match(product.imagenUrl, /^\/uploads\/productos\/[^/]+\.webp$/);
     assert.ok(lstatSync(images + product.imagenUrl.slice(8)).isFile());
     assert.equal(db.prepare("SELECT url FROM producto_imagenes WHERE productoId=?").get(product.id).url, product.imagenUrl);
+    await goto("/producto/" + product.slug);
+    const uploadedProductImage = await evaluate(`(()=>{
+      const image=document.querySelector('main > div.grid > div:first-child img');
+      return image ? {alt:image.alt,source:decodeURIComponent(image.currentSrc)} : null;
+    })()`);
+    assert.ok(uploadedProductImage?.source.includes(product.imagenUrl), "la fotografía sintética válida permanece visible en la ficha");
+    await capture("product-uploaded-image", "/producto/" + product.slug, 390, 844,
+      "imagen PNG sintética publicada por el flujo de carga; no producto empresarial");
+    console.log("F521_VALID_PRODUCT_IMAGE_PRESERVED_OK");
     await goto("/admin/productos/" + product.id);
     await setNative("form textarea", "Editado por ventas");
     await evaluate(`(()=>{

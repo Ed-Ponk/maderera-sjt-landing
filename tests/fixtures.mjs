@@ -27,6 +27,7 @@ try {
     id: row.slug, orden, direccion: "Solo pruebas", telefono: "", horario: "Horario inicial", ...row,
   })) });
   const category = await prisma.categoria.create({ data: { nombre: "Prueba", slug: "maderas-en-tablones" } });
+  await prisma.categoria.create({ data: { nombre: "Triplay sintético", slug: "triplays-y-procesados", orden: 1 } });
   await prisma.categoria.create({ data: { nombre: "Otra categoría", slug: "otra", orden: 2 } });
   await prisma.producto.create({
     data: {

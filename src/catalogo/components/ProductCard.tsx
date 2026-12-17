@@ -9,6 +9,8 @@ import { availability, labels, type Availability } from "@/shared/lib/commercial
 import { ProductDetailCTA } from "./ProductDetailCTA";
 import { cn } from "@/shared/lib/utils";
 import { isExternalImage } from "@/admin/lib/image-reference";
+import { publicDisplayImage } from "@/shared/lib/public-image";
+import { MaterialIllustration } from "@/shared/components/visual/MaterialIllustration";
 
 export interface ProductCardData {
   id: string;
@@ -56,6 +58,7 @@ export function ProductCard({ producto }: ProductCardProps) {
   const { selected } = useCommercial();
   const href = `/producto/${producto.slug}`;
   const ctaState = availability(selected, producto.sedes ?? []);
+  const image = publicDisplayImage(producto.imagenUrl, "productos");
 
   return (
     <article className="bg-surface-container-lowest border-2 border-outline-variant shadow-plate hover:border-secondary transition-colors flex flex-col h-full">
@@ -67,23 +70,18 @@ export function ProductCard({ producto }: ProductCardProps) {
         {producto.destacado && (
           <div className="absolute top-3 right-3 z-10 bg-background text-primary font-sans font-bold uppercase text-xs tracking-wide py-1 px-2.5 border border-outline-variant shadow-sm flex items-center gap-1">
             <BadgeCheck className="w-3 h-3 text-accent-deep" />
-            <span>Calidad Premium</span>
+            <span>Producto destacado</span>
           </div>
         )}
-        {producto.imagenUrl ? <Image
-          src={producto.imagenUrl}
-          unoptimized={isExternalImage(producto.imagenUrl)}
-          alt={isExternalImage(producto.imagenUrl) ? `Imagen referencial de ${producto.nombre}` : producto.nombre}
+        {image ? <Image
+          src={image}
+          unoptimized={isExternalImage(image)}
+          alt={producto.nombre}
           fill
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
           loading="lazy"
           className="object-cover group-hover:scale-105 transition-transform duration-500"
-        /> : <p className="grid h-full place-items-center">Imagen no disponible</p>}
-        {producto.imagenUrl && isExternalImage(producto.imagenUrl) && (
-          <span className="absolute bottom-3 right-3 z-10 bg-surface-container-lowest/95 px-3 py-2 text-xs font-semibold text-on-surface">
-            Imagen referencial
-          </span>
-        )}
+        /> : <MaterialIllustration kind="generic" className="absolute inset-0 h-full w-full" />}
       </Link>
 
       <div className="p-5 flex flex-col flex-grow justify-between gap-4 border-t-2 border-primary">

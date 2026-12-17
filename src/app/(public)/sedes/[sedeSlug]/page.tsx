@@ -9,6 +9,8 @@ import type { Metadata } from "next";
 import { toAbsoluteUrl } from "@/shared/lib/site-url";
 import { JsonLd } from "@/shared/components/JsonLd";
 import { isExternalImage } from "@/admin/lib/image-reference";
+import { publicDisplayImage } from "@/shared/lib/public-image";
+import { BranchIllustration } from "@/shared/components/visual/BranchIllustration";
 
 export const revalidate = 300;
 export const dynamicParams = true;
@@ -73,6 +75,8 @@ export default async function SedeDetailPage({ params }: SedePageProps) {
   });
 
   const cover =
+    publicDisplayImage(sede.imagenes[0]?.url ?? sede.imagenUrl ?? null, "sedes");
+  const structuredDataCover =
     displayImage(sede.imagenes[0]?.url ?? sede.imagenUrl ?? null, "sedes");
 
   const plates = [
@@ -101,7 +105,7 @@ export default async function SedeDetailPage({ params }: SedePageProps) {
     "@id": `${toAbsoluteUrl(`/sedes/${sede.slug}`)}#store`,
     name: `Maderera San Judas Tadeo - Sede ${sede.nombre}`,
     url: toAbsoluteUrl(`/sedes/${sede.slug}`),
-    image: cover ? toAbsoluteUrl(cover) : undefined,
+    image: structuredDataCover ? toAbsoluteUrl(structuredDataCover) : undefined,
     telephone: sede.telefono || undefined,
     address: {
       "@type": "PostalAddress",
@@ -114,25 +118,23 @@ export default async function SedeDetailPage({ params }: SedePageProps) {
   return (
     <main id="main-content" tabIndex={-1} className="max-w-container-max mx-auto px-gutter py-8 md:py-12 flex min-w-0 flex-col gap-8 w-full">
       <JsonLd data={storeJsonLd} />
-      {/* Imagen de portada */}
-      {cover && (
-        <div className="relative h-64 md:h-96 overflow-hidden border-2 border-outline-variant shadow-plate">
+      {/* Fotografía administrada o composición informativa, nunca una imagen de sede ficticia. */}
+      <div className="relative h-64 md:h-96 overflow-hidden border-2 border-outline-variant shadow-plate">
+        {cover ? (
           <Image
             src={cover}
             unoptimized={isExternalImage(cover)}
-            alt={isExternalImage(cover) ? `Imagen referencial para la sede ${sede.nombre}` : `Sede ${sede.nombre}`}
+            alt=""
+            aria-hidden="true"
             fill
             priority
             sizes="100vw"
             className="object-cover"
           />
-          {isExternalImage(cover) && (
-            <span className="absolute left-3 top-3 bg-surface-container-lowest/95 px-3 py-2 text-xs font-semibold text-on-surface">
-              Imagen referencial
-            </span>
-          )}
-        </div>
-      )}
+        ) : (
+          <BranchIllustration className="h-full w-full" />
+        )}
+      </div>
 
       {/* Cabecera de sede */}
       <div className="bg-surface-container-lowest p-5 sm:p-8 md:p-12 border-2 border-outline-variant shadow-plate flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6 min-w-0">
@@ -154,7 +156,7 @@ export default async function SedeDetailPage({ params }: SedePageProps) {
           <p className="text-sm text-on-surface-variant mt-4 max-w-2xl leading-relaxed">
             {sede.esProximamente
               ? "Fecha de apertura por confirmar."
-              : `Punto oficial de despacho de madera estructural, triplays y acabados en ${sede.nombre}.`}
+              : `Consulta los productos publicados y la información comercial disponible para la sede ${sede.nombre}.`}
           </p>
         </div>
 
