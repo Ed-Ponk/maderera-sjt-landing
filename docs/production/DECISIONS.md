@@ -166,3 +166,19 @@ Estas decisiones registran el alcance autorizado para la implementación de expe
 - El color de texto de selección aprobado para la regla CSS existente es `#301803` sobre `#e05e16`. Chromium computó un contraste de 4.597585:1; la aprobación se limita a ese estado y no cambia la paleta general ni supone conformidad WCAG completa.
 
 Las sedes, contactos, mensajes específicos de producto, relación compartida Chiclayo/Talara y ausencia de fallback silencioso siguen regidos por ADR-002, ADR-008 y COMMERCIAL_DATA.md. No se introducen datos comerciales nuevos.
+
+## ADR-028 — Veracidad del contenido corporativo
+
+Aprobado por el propietario para Fase 5.2.1. Las afirmaciones comerciales visibles deben corresponder a información verificable y aprobada. Cuando no se dispone de respaldo, se usa redacción neutral sobre el catálogo, las características publicadas, la disponibilidad declarativa por sede y los canales de atención existentes. No se infieren falsedad ni se añaden garantías, precios, certificaciones, sostenibilidad, fabricación, servicios logísticos o prestaciones no confirmadas. Las características técnicas persistidas se conservan. La revisión de contenido empresarial persistido y metadata continúa pendiente; no autoriza modificar la base real ni sus fixtures automáticamente.
+
+## ADR-029 — Retirada de imágenes referenciales
+
+Aprobado por el propietario para Fase 5.2.1. Las fotografías referenciales deben retirarse de la presentación corporativa mediante una solución visual que conserve DESIGN.md y no las sustituya por fotografías inventadas. La combinación A+B — composición tipográfica en Inicio y Nosotros, ilustración geométrica discreta en categorías y fallbacks neutrales para productos y sedes — fue aprobada expresamente como concreción de esta decisión. Los logos, fotografías auténticas autorizadas y archivos válidos cargados por el panel no se eliminan. Los valores existentes en `site_content`, galerías o productos no se sobrescriben ni se limpian automáticamente; la incorporación de material oficial requiere verificación de origen y derechos.
+
+## ADR-030 — Indexación condicionada al estado operativo de sedes
+
+Aprobado por el propietario para implementación posterior. Una sede activa y operativa puede indexarse e incluirse en sitemap. Una sede activa marcada como próxima apertura conserva una ficha informativa accesible, sin indexación y fuera del sitemap; no se le inventan fecha, horario ni canal de contacto. Una sede inactiva no se publica ni indexa, y una inexistente conserva la respuesta de recurso no encontrado. Implementación pendiente de Fase 5.2.2/5.2.3 usando el estado persistido existente, sin nuevos campos.
+
+## ADR-031 — Rastreo de imágenes públicas
+
+Aprobado por el propietario para implementación posterior. Los rastreadores pueden descubrir imágenes públicas válidas utilizadas por la web. El cambio futuro se limitará a la política de rastreo y no modifica el Route Handler, la validación de rutas o archivos, `O_NOFOLLOW`, descriptores, formatos, límites, permisos, autorización, rate limiting, CSP, CSRF, `remotePatterns` ni controles del optimizador. No se publica el directorio físico, listados, temporales, backups ni contenido privado. Implementación pendiente de Fase 5.2.2.
