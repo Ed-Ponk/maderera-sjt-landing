@@ -155,3 +155,14 @@ Se preservan los riesgos C19 (certificación empresarial, Fase 6), C26 (React #4
 #### Huella final tras corrección de formato autorizada
 
 Las pruebas dinámicas completas y ambos smokes se ejecutaron sobre la huella anterior `276089c4dacc346c9052f840d2b476bdf112559c06b83c6e63cb34287e9c6a65`. Después se eliminó únicamente un byte LF redundante al final de `src/admin/lib/action-observability.ts`: la salida JavaScript de TypeScript es idéntica, el prefijo restante coincide byte a byte y se repitieron `diff --check`, TypeScript, ESLint, `node --check` y `yarn test` con códigos 0 (73/73). La huella final pasa a `446555a994af808d369fbd81c2237a032c54b6951d82c36e2ff685ffa8f5c6ec`; las otras 51 rutas permanecen byte a byte idénticas. Por esta equivalencia no semántica, se reutiliza la evidencia de los dos smokes y CSP de la huella anterior, sin afirmar que se ejecutaron sobre la huella nueva.
+
+## Decisiones de experiencia aprobadas en Fase 5.1 (sin nuevo ADR)
+
+Estas decisiones registran el alcance autorizado para la implementación de experiencia; no asignan ni sustituyen identificadores ADR históricos:
+
+- En `/nosotros`, reemplazar el formulario sin entrega por el canal comercial ya existente. Requiere selección explícita de sede y usa la asociación persistida sede-contacto. No incorpora backend, correo, API de WhatsApp, leads, CRM, captura adicional de datos personales ni envío automático. El mensaje general aprobado es: «Hola, Maderera San Judas Tadeo. Quisiera recibir información sobre sus productos y atención comercial en la sede [SEDE]. Gracias.» Los mensajes de producto y los datos empresariales existentes no cambian.
+- Las fotografías referenciales no se presentan como instalaciones, personal o productos reales de la empresa; su identificación y texto alternativo deben ser veraces. Fotografías oficiales y metadata/Open Graph quedan pendientes de Fase 5.2.
+- El trabajo de Fase 5.1 prioriza mobile-first para facilitar consultas comerciales. Accesibilidad es un requisito transversal y no se subordina a conversión.
+- El color de texto de selección aprobado para la regla CSS existente es `#301803` sobre `#e05e16`. Chromium computó un contraste de 4.597585:1; la aprobación se limita a ese estado y no cambia la paleta general ni supone conformidad WCAG completa.
+
+Las sedes, contactos, mensajes específicos de producto, relación compartida Chiclayo/Talara y ausencia de fallback silencioso siguen regidos por ADR-002, ADR-008 y COMMERCIAL_DATA.md. No se introducen datos comerciales nuevos.

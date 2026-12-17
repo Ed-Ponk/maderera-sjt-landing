@@ -531,3 +531,27 @@ La enumeración histórica de 16 escenarios de integridad no se recuperó (0/16 
 - **Fase 7:** aceptación integral previa a producción y decisión GO/NO-GO.
 
 F47-RUN, F47-AUTH, F47-IMG, F47-HYD, F47-TRACE y F47-REG: **6/6 PASS local**. C19/C26/C39 permanecen PARTIAL; matriz histórica Fase 4.6: 37 PASS local, 3 PARTIAL, 0 FAIL, 0 BLOCKED. Fase 4 queda **CLOSED — CONDITIONAL PASS**; Fase 5 no se inicia y producción permanece **NO-GO**. Verificación final: dependencias nuevas 0, migraciones nuevas 0, sin cambios de manifiesto/esquema, ambos cotizadores solo en pruebas sintéticas y ningún despliegue.
+
+## Fase 5.1 — cierre condicionado (2026-12-17)
+
+Se completó el alcance local autorizado de UX comercial, responsive y accesibilidad esencial. En `/nosotros` el formulario sin entrega se sustituyó por el canal existente de atención comercial: la sede se elige explícitamente, el contacto procede de la asociación persistida y el mensaje identifica la sede; no se registra información adicional ni se envía automáticamente. El estado vacío de `/catalogo` presenta explicación y navegación a sedes sin inventar categorías. Los filtros tienen etiquetas accesibles, se conserva el enlace para saltar al contenido y la navegación por teclado, y `/admin/contenido` reorganiza la insignia dentro del layout flexible sin ocultar contenido.
+
+La revisión responsive se limita a las rutas y estados sintéticos capturados en los viewports 320, 375, 390, 768, 1024 y 1440 CSS px. El overflow de documento de `/admin/contenido` quedó corregido en los anchos evaluados (320, 375, 390 y 768); no se extiende esa conclusión a todas las interfaces ni a dispositivos físicos. Las 110 capturas finales de la intervención anterior se conservan en su directorio privado; se revisaron visualmente solo las capturas representativas anotadas en la evidencia. Esta intervención añadió una captura focalizada de texto seleccionado (390×844, DPR 1), almacenada fuera del repositorio.
+
+El color de texto de `::selection` cambió de `#331b03` a `#301803`, conservando el fondo `#e05e16`. El cálculo WCAG de luminancia relativa dio 4.451729:1 antes y 4.597585:1 después; Chromium confirmó los colores computados, la selección visible y el ratio posterior. El cambio se limita a esa declaración. La revisión no constituye una certificación WCAG 2.2 AA completa: no hubo evaluación con lector de pantalla, los estados hover y error no se cubrieron exhaustivamente y algunos estados visuales no se midieron en todos los fondos. La revisión manual con tecnología de asistencia queda para Fase 7. F5-ACC-04 se conserva **PARTIAL**.
+
+| Criterio | Estado local | Evidencia y límite |
+|---|---|---|
+| F5-ACC-01 — recorrido comercial | PASS | CTA contextual de `/nosotros`, selección de sede y estado vacío recuperable del catálogo con datos sintéticos. |
+| F5-ACC-02 — acciones reales | PASS | Acciones comerciales existentes y destino correcto; sin envío ficticio. |
+| F5-ACC-03 — responsive y reflow | PASS en escenarios evaluados | Rutas y viewports indicados arriba; no es certificación general de todas las combinaciones. |
+| F5-ACC-04 — accesibilidad esencial | PARTIAL | Contraste focalizado, teclado, foco y nombres accesibles comprobados; lector de pantalla y cobertura exhaustiva pendientes de Fase 7. |
+| F5-ACC-05 — SEO técnico | PENDIENTE | Fase 5.2. |
+| F5-ACC-06 — SEO local | PENDIENTE | Fase 5.2 y datos empresariales confirmados. |
+| F5-ACC-07 — rendimiento | PENDIENTE | Fase 5.2; sin baseline de campo ni puntuación sintética inventada. |
+| F5-ACC-08 — hidratación actual | PASS local | Recorridos instrumentados pasaron; C26 continúa PARTIAL porque React #418 histórico no tiene causa confirmada. |
+| F5-ACC-09 — preservación de seguridad | PASS local | Pruebas y smokes conservaron controles de seguridad; no equivale a certificación productiva. |
+
+En la huella funcional de 22 rutas `cfe67258a072876d6d39d4b570eae494017088668991b559d40279ffee8bec59`, `git diff --check`, comprobación de ausencia de archivos nuevos, `node --check tests/admin-e2e.mjs`, TypeScript, ESLint y `yarn test` terminaron con código 0. La suite versionada registró 73 pruebas principales y 2 HTTP Origin (75/75). El smoke false con Chromium y la captura focalizada terminó 0; el smoke true con el runner integrado terminó 0. Se observaron los marcadores aplicables de contacto, catálogo, reflow, hidratación, JSON-LD, CSP, E2E administrativo, Auth.js CSRF, mock de fuentes, guard de red y optimizador local/remoto. Un intento previo no ejecutó el smoke por una ruta Chromium temporal inexistente (código 1); se conserva y no se cuenta como éxito. También se conserva un chequeo auxiliar de archivos nuevos que falló por argumento truncado del shell; la comprobación corregida terminó 0. Evidencia y capturas permanecen privadas en `/tmp/sjt-f51-finalize.Tryx29/` y los directorios de evidencia previos; no se incorporan al repositorio.
+
+Se mantienen C19, C26 y C39 como **PARTIAL**. Continúan pendientes para Fase 5.2 metadata/Open Graph, SEO técnico y local, contenido comercial por validar, fotografías oficiales y baseline de rendimiento. Los datos NAP empresariales y las validaciones de infraestructura no se inventan ni se certifican aquí. Fase 5.2 y 5.3 no se inician en este cierre; Fase 4 permanece CLOSED — CONDITIONAL PASS y Producción **NO-GO**.
