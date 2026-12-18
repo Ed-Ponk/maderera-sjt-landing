@@ -1,4 +1,3 @@
-import { displayImage } from "@/admin/lib/image-reference";
 import { DirectContact } from "@/shared/components/Commercial";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -6,12 +5,12 @@ import Image from "next/image";
 import { prisma } from "@/shared/lib/prisma";
 import { MapPin, Phone, Clock, ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
-import { toAbsoluteUrl } from "@/shared/lib/site-url";
 import { JsonLd } from "@/shared/components/JsonLd";
 import { isExternalImage } from "@/admin/lib/image-reference";
 import { publicDisplayImage } from "@/shared/lib/public-image";
 import { BranchIllustration } from "@/shared/components/visual/BranchIllustration";
 import { pageMetadata } from "@/shared/lib/seo-metadata";
+import { storeStructuredData } from "@/shared/lib/structured-data";
 
 export const revalidate = 300;
 export const dynamicParams = true;
@@ -70,8 +69,15 @@ export default async function SedeDetailPage({ params }: SedePageProps) {
 
   const cover =
     publicDisplayImage(sede.imagenes[0]?.url ?? sede.imagenUrl ?? null, "sedes");
-  const structuredDataCover =
-    displayImage(sede.imagenes[0]?.url ?? sede.imagenUrl ?? null, "sedes");
+  const storeJsonLd = storeStructuredData({
+    id: sede.id,
+    slug: sede.slug,
+    nombre: sede.nombre,
+    direccion: sede.direccion,
+    activa: sede.activa,
+    esProximamente: sede.esProximamente,
+    imagen: sede.imagenes[0]?.url ?? sede.imagenUrl ?? null,
+  });
 
   const plates = [
     {
@@ -93,25 +99,9 @@ export default async function SedeDetailPage({ params }: SedePageProps) {
     },
   ];
 
-  const storeJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Store",
-    "@id": `${toAbsoluteUrl(`/sedes/${sede.slug}`)}#store`,
-    name: `Maderera San Judas Tadeo - Sede ${sede.nombre}`,
-    url: toAbsoluteUrl(`/sedes/${sede.slug}`),
-    image: structuredDataCover ? toAbsoluteUrl(structuredDataCover) : undefined,
-    telephone: sede.telefono || undefined,
-    address: {
-      "@type": "PostalAddress",
-      streetAddress: sede.direccion,
-      addressLocality: sede.nombre,
-      addressCountry: "PE",
-    },
-  };
-
   return (
     <main id="main-content" tabIndex={-1} className="max-w-container-max mx-auto px-gutter py-8 md:py-12 flex min-w-0 flex-col gap-8 w-full">
-      <JsonLd data={storeJsonLd} />
+      {storeJsonLd && <JsonLd data={storeJsonLd} />}
       {/* Fotografía administrada o composición informativa, nunca una imagen de sede ficticia. */}
       <div className="relative h-64 md:h-96 overflow-hidden border-2 border-outline-variant shadow-plate">
         {cover ? (

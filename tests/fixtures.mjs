@@ -21,11 +21,16 @@ try {
     { slug: "gamma", nombre: "Gamma", contactoId: "shared" },
     { slug: "sin-canal", nombre: "Sin canal", telefono: "900000002" },
     { slug: "oculta", nombre: "Sede privada", contactoId: "other", activa: false },
-    { slug: "futura", nombre: "Futura", contactoId: "other", esProximamente: true },
+    { slug: "futura", nombre: "Futura", direccion: 'Dirección sintética: Ñandú & "Robles" <script>window.__sjtStoreInjected=true</script> ☃', telefono: "51900000003", horario: "Horario sintético de prueba", contactoId: "other", esProximamente: true },
   ];
   await prisma.sede.createMany({ data: branches.map((row, orden) => ({
     id: row.slug, orden, direccion: "Solo pruebas", telefono: "", horario: "Horario inicial", ...row,
   })) });
+  await prisma.sedeImagen.create({ data: {
+    sedeId: "futura",
+    url: "https://images.unsplash.com/photo-1472851294608-062f824d29cc?w=1200&q=80",
+    orden: 0,
+  } });
   const category = await prisma.categoria.create({ data: { nombre: "Prueba", slug: "maderas-en-tablones" } });
   await prisma.categoria.create({ data: { nombre: "Triplay sintético", slug: "triplays-y-procesados", orden: 1 } });
   await prisma.categoria.create({ data: { nombre: "Otra categoría", slug: "otra", orden: 2 } });

@@ -269,6 +269,10 @@ try {
     return meta;
   }
 
+  async function currentJsonLd() {
+    return evaluate(`Array.from(document.querySelectorAll('script[type="application/ld+json"]')).map(node=>JSON.parse(node.textContent||"null"))`);
+  }
+
   const hostileHostResponse = await fetch(origin + "/nosotros", {
     headers: { Host: "attacker.invalid", "X-Forwarded-Host": "attacker.invalid" },
   });
@@ -296,6 +300,23 @@ try {
   await assertSeoMetadata("/sedes/sjt-test", {
     title: "Sede Sede sintética | Maderera San Judas Tadeo", canonical: "/sedes/sjt-test",
   });
+  const initialStoreObjects = (await currentJsonLd()).filter(value => value["@type"] === "Store");
+  assert.equal(initialStoreObjects.length, 1);
+  const initialStore = initialStoreObjects[0];
+  const initialOrganizationId = origin + "/#organization";
+  assert.equal(initialStore["@id"], origin + "/sedes/sjt-test#store");
+  assert.equal(initialStore.url, origin + "/sedes/sjt-test");
+  assert.equal(initialStore.address, "Solo pruebas");
+  assert.deepEqual(initialStore.parentOrganization, { "@id": initialOrganizationId });
+  assert.equal(initialStore.url, await evaluate(`document.querySelector('link[rel="canonical"]')?.href`));
+  assert.equal("telephone" in initialStore, false);
+  assert.equal("openingHours" in initialStore, false);
+  assert.equal("openingHoursSpecification" in initialStore, false);
+  assert.equal("image" in initialStore, false);
+  console.log("F523_STORE_OPERATIVE_POLICY_OK");
+  console.log("F523_STORE_ORGANIZATION_RELATION_OK");
+  console.log("F523_STORE_ADDRESS_POLICY_OK");
+  console.log("F523_STORE_PHONE_HOURS_OMITTED_OK");
   await assertSeoMetadata("/sedes?sede=missing", {
     title: "Nuestras sedes | Maderera San Judas Tadeo", canonical: "/sedes",
   });
@@ -304,10 +325,19 @@ try {
     canonical: "/sedes/futura", noindex: true,
   });
   assert.match(futureMeta.robots ?? "", /follow/);
+  const upcomingJsonLd = await currentJsonLd();
+  assert.equal(upcomingJsonLd.some(value => value["@type"] === "Store"), false);
+  console.log("F523_STORE_UPCOMING_POLICY_OK");
   const inactiveResponse = await fetch(origin + "/sedes/oculta", { redirect: "manual" });
   assert.equal(inactiveResponse.status, 404);
   const missingResponse = await fetch(origin + "/sedes/no-existe-seo", { redirect: "manual" });
   assert.equal(missingResponse.status, 404);
+  await goto("/sedes/oculta");
+  assert.equal((await currentJsonLd()).some(value => value["@type"] === "Store"), false);
+  console.log("F523_STORE_INACTIVE_POLICY_OK");
+  await goto("/sedes/no-existe-seo");
+  assert.equal((await currentJsonLd()).some(value => value["@type"] === "Store"), false);
+  console.log("F523_STORE_NOT_FOUND_POLICY_OK");
   const adminLoginResponse = await fetch(origin + "/admin/login");
   assert.equal(adminLoginResponse.status, 200);
   assert.match(await adminLoginResponse.text(), /name="robots" content="noindex, nofollow"/);
@@ -407,6 +437,18 @@ try {
   }
 
   await goto("/");
+  const organizationJsonLd = (await currentJsonLd()).filter(value => value["@type"] === "Organization");
+  assert.equal(organizationJsonLd.length, 1);
+  assert.deepEqual(organizationJsonLd[0], {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "@id": origin + "/#organization",
+    name: "Maderera San Judas Tadeo",
+    url: origin + "/",
+    logo: origin + "/images/logo_maderera_san_judas_tadeo.png",
+  });
+  console.log("F523_ORGANIZATION_IDENTITY_OK");
+  console.log("F523_ORGANIZATION_UNCONFIRMED_FIELDS_OMITTED_OK");
   const homeCopy = await evaluate(`(()=>({
     heading: document.querySelector('main h1')?.innerText.trim(),
     description: document.querySelector('main h1')?.parentElement?.querySelector('p')?.innerText.trim(),
@@ -425,6 +467,10 @@ try {
   for (const unsupported of ["Calidad Garantizada", "Calidad Premium", "Precios de Fábrica", "Despacho a obra y taller", "Puntos de despacho oficiales"]) {
     assert.equal(homeCopy.visibleText.includes(unsupported), false, `afirmación visible pendiente de respaldo: ${unsupported}`);
   }
+  const footerText = await evaluate(`document.querySelector('footer')?.innerText ?? ''`);
+  assert.ok(footerText.includes("Consulta nuestros productos y opciones de atención comercial en nuestras sedes."));
+  assert.equal(footerText.includes("Despachos directos a obra y taller"), false);
+  console.log("F523_NEUTRAL_FOOTER_COPY_OK");
 
   await goto("/nosotros");
   const aboutCopy = await evaluate(`(()=>({
@@ -594,17 +640,58 @@ try {
   assert.equal(await evaluate(`document.activeElement?.getAttribute("aria-label")`), "Abrir menú",
     "cerrar el menú debe restaurar el foco a su botón");
   const publicWidths = [];
+  const footerAddressMeasurements = [];
+  const footerCaptures = [];
+  const footerAddressFixture = 'Dirección sintética: Ñandú & "Robles" <script>window.__sjtStoreInjected=true</script> ☃';
   for (const [width, height] of [[320, 568], [375, 812], [390, 844], [768, 1024], [1024, 768], [1440, 900]]) {
     await call("Emulation.setDeviceMetricsOverride", {
       width, height, deviceScaleFactor: 1, mobile: width < 600, screenWidth: width, screenHeight: height,
     });
     for (const path of ["/", "/nosotros", "/producto/sjt-test?sede=sjt-test", "/sedes/sede-dos"]) {
       await goto(path);
-      const measured = await evaluate(`(()=>{const viewport=document.documentElement.clientWidth;const overflow=[...document.body.querySelectorAll('*')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&(r.left < -1||r.right>viewport+1)}).sort((a,b)=>b.getBoundingClientRect().right-a.getBoundingClientRect().right).slice(0,8).map(el=>({tag:el.tagName,className:String(el.className).slice(0,100),left:Math.round(el.getBoundingClientRect().left),right:Math.round(el.getBoundingClientRect().right)}));return {viewport,document:document.documentElement.scrollWidth,overflow}})()`);
+      if (path === "/") await evaluate("document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))");
+      const measured = await evaluate(`(()=>{const viewport=document.documentElement.clientWidth;const overflow=[...document.body.querySelectorAll('*')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&(r.left < -1||r.right>viewport+1)}).sort((a,b)=>b.getBoundingClientRect().right-a.getBoundingClientRect().right).slice(0,8).map(el=>({tag:el.tagName,className:String(el.className).slice(0,100),left:Math.round(el.getBoundingClientRect().left),right:Math.round(el.getBoundingClientRect().right)}));const footer=document.querySelector('footer');const copy=footer&&[...footer.querySelectorAll('p,li')].find(el=>el.textContent.includes('Consulta nuestros productos y opciones de atención comercial en nuestras sedes.'));const copyRect=copy?.getBoundingClientRect();return {viewport,document:document.documentElement.scrollWidth,overflow,footerCopy:copy?{text:copy.textContent.trim(),left:Math.round(copyRect.left),right:Math.round(copyRect.right),clientWidth:copy.clientWidth,scrollWidth:copy.scrollWidth}:null}})()`);
       publicWidths.push({ path, viewport: width, ...measured });
       assert.ok(measured.document <= measured.viewport + 1,
         `overflow horizontal en ${path} a ${width}px: ${JSON.stringify(measured)}`);
+      if (path === "/" && [320, 390, 1440].includes(width)) {
+        assert.ok(measured.footerCopy, `copy neutral del footer ausente a ${width}px`);
+        assert.ok(measured.footerCopy.left >= -1 && measured.footerCopy.right <= measured.viewport + 1,
+          `copy del footer fuera del viewport a ${width}px: ${JSON.stringify(measured.footerCopy)}`);
+        assert.ok(measured.footerCopy.scrollWidth <= measured.footerCopy.clientWidth + 1,
+          `copy del footer recortado a ${width}px: ${JSON.stringify(measured.footerCopy)}`);
+      }
+      if (path === "/" && [320, 375, 390, 768, 1440].includes(width)) {
+        const address = await evaluate(`(()=>{const link=document.querySelector('footer a[href="/sedes/futura"]');const candidates=link?[...link.querySelectorAll('span')]:[];const node=candidates.find(el=>el.textContent===${JSON.stringify(footerAddressFixture)});if(!link||!node)return null;const rect=el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}};const style=getComputedStyle(node);return {linkText:link.textContent,href:link.getAttribute('href'),addressText:node.textContent,linkRect:rect(link),addressRect:rect(node),addressClientWidth:node.clientWidth,addressScrollWidth:node.scrollWidth,style:{minWidth:style.minWidth,overflowWrap:style.overflowWrap,whiteSpace:style.whiteSpace,overflow:style.overflow,fontFamily:style.fontFamily,fontSize:style.fontSize},innerWidth:window.innerWidth,clientWidth:document.documentElement.clientWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,visualViewportWidth:visualViewport?.width??null,dpr:devicePixelRatio,fontStatus:document.fonts.status}})()`);
+        assert.ok(address, `dirección completa de la sede futura no encontrada a ${width}px`);
+        assert.equal(address.addressText, footerAddressFixture, `la dirección debe conservarse íntegra a ${width}px`);
+        assert.equal(address.href, "/sedes/futura", "el enlace de sede debe conservar destino");
+        assert.ok(address.documentWidth <= address.clientWidth + 1,
+          `overflow horizontal con dirección larga a ${width}px: ${JSON.stringify(address)}`);
+        assert.ok(address.addressRect.left >= -1 && address.addressRect.right <= address.clientWidth + 1,
+          `dirección fuera del viewport a ${width}px: ${JSON.stringify(address)}`);
+        assert.ok(address.addressScrollWidth <= address.addressClientWidth + 1,
+          `dirección recortada a ${width}px: ${JSON.stringify(address)}`);
+        assert.equal(address.fontStatus, "loaded", "las fuentes deben estar estabilizadas antes de medir");
+        footerAddressMeasurements.push({ requested: { width, height }, ...address });
+        if (process.env.SJT_FOOTER_CAPTURE_DIR && [320, 390, 768, 1440].includes(width)) {
+          mkdirSync(process.env.SJT_FOOTER_CAPTURE_DIR, { recursive: true, mode: 0o700 });
+          await evaluate(`document.querySelector('footer a[href="/sedes/futura"]')?.scrollIntoView({block:'center',inline:'nearest'})`);
+          await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
+          const { data } = await call("Page.captureScreenshot", { format: "png", fromSurface: true, captureBeyondViewport: false });
+          const png = Buffer.from(data, "base64");
+          const file = `footer-long-address-${width}x${height}.png`;
+          writeFileSync(`${process.env.SJT_FOOTER_CAPTURE_DIR}/${file}`, png, { mode: 0o600 });
+          assert.ok(png.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])));
+          footerCaptures.push({ file, route: "/", viewport: { width, height }, dpr: 1, fixture: "synthetic upcoming branch with preserved adversarial address", sha256: createHash("sha256").update(png).digest("hex") });
+        }
+      }
     }
+  }
+  assert.equal(footerAddressMeasurements.length, 5, "deben verificarse los cinco viewports requeridos");
+  console.log("F523_FOOTER_LONG_ADDRESS_REFLOW_OK", JSON.stringify(footerAddressMeasurements));
+  if (process.env.SJT_FOOTER_CAPTURE_DIR) {
+    writeFileSync(`${process.env.SJT_FOOTER_CAPTURE_DIR}/manifest.json`, JSON.stringify(footerCaptures, null, 2) + "\n", { mode: 0o600 });
   }
   await goto("/catalogo/maderas-en-tablones");
   console.log("F51_CONTRAST_CATALOG", JSON.stringify(await contrastSnapshot(["main h1", "label[for='catalogo-especie']", "#catalogo-especie", "label[for='catalogo-espesor-min']", "#catalogo-espesor-min", "main a[href^='/producto/']"])));
@@ -662,6 +749,26 @@ try {
         const inactiveHtml = await pageResponse.text();
         assert.match(inactiveHtml, /name="robots" content="noindex/);
       }
+      await goto("/sedes/futura");
+      const transitionJsonLd = await currentJsonLd();
+      const transitionStores = transitionJsonLd.filter(value => value["@type"] === "Store");
+      const shouldEmitStore = to.activa && !to.upcoming;
+      assert.equal(transitionStores.length, shouldEmitStore ? 1 : 0,
+        "Store debe seguir la elegibilidad persistida de la sede");
+      if (shouldEmitStore) {
+        const store = transitionStores[0];
+        assert.equal(store["@id"], origin + "/sedes/futura#store");
+        assert.equal(store.url, origin + "/sedes/futura");
+        assert.equal(store.url, await evaluate(`document.querySelector('link[rel="canonical"]')?.href`));
+        assert.deepEqual(store.parentOrganization, { "@id": origin + "/#organization" });
+        assert.equal(store.address, 'Dirección sintética: Ñandú & "Robles" <script>window.__sjtStoreInjected=true</script> ☃');
+        assert.equal(await evaluate("window.__sjtStoreInjected"), undefined, "la dirección JSON-LD adversarial no debe ejecutarse");
+        assert.equal("telephone" in store, false, "teléfono sintético no se publica como telephone");
+        assert.equal("openingHours" in store, false);
+        assert.equal("openingHoursSpecification" in store, false);
+        assert.equal("specialOpeningHoursSpecification" in store, false);
+        assert.equal("image" in store, false, "referencia conocida no se publica como foto de sede");
+      }
       const refreshedSitemapResponse = await fetch(origin + "/sitemap.xml");
       const refreshedSitemap = await refreshedSitemapResponse.text();
       const sitemapLocations = [...refreshedSitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]);
@@ -676,6 +783,7 @@ try {
         persisted: to,
         pageStatus: pageResponse.status,
         containsTransitionedSede: locationCount === 1,
+        storeCount: transitionStores.length,
       }));
       assert.equal(refreshedSitemapResponse.status, 200);
       assert.equal(locationCount, expectedSitemapPresence ? 1 : 0,
@@ -689,6 +797,8 @@ try {
     await changeFutureStatus({ from: { upcoming: false, active: true }, to: { upcoming: false, activa: false }, marker: "F522_SITEMAP_OPERATIVE_TO_INACTIVE_OK" });
     await changeFutureStatus({ from: { upcoming: false, active: false }, to: { upcoming: false, activa: true }, marker: "F522_SITEMAP_INACTIVE_TO_OPERATIVE_OK" });
     await changeFutureStatus({ from: { upcoming: false, active: true }, to: { upcoming: true, activa: true }, marker: "F522_SITEMAP_FIXTURE_RESTORED_OK" });
+    console.log("F523_STORE_DYNAMIC_TRANSITIONS_OK");
+    console.log("F523_STORE_IMAGE_POLICY_OK");
   } finally {
     transitionDb.close();
   }

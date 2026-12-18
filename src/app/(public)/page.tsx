@@ -7,7 +7,6 @@ import { ArrowRight, Store, Headset, MapPin, Trees, Layers, Paintbrush } from "l
 import { MeasureTape } from "@/shared/components/visual/MeasureTape";
 import { RelatedProducts } from "@/catalogo/components/RelatedProducts";
 import { JsonLd } from "@/shared/components/JsonLd";
-import { toAbsoluteUrl } from "@/shared/lib/site-url";
 import { prisma } from "@/shared/lib/prisma";
 import { getContentImages } from "@/admin/content/content";
 import { isExternalImage } from "@/admin/lib/image-reference";
@@ -16,6 +15,7 @@ import { MaterialIllustration, materialKindForCategorySlug } from "@/shared/comp
 import { CorporateComposition } from "@/shared/components/visual/CorporateComposition";
 import { BranchIllustration } from "@/shared/components/visual/BranchIllustration";
 import { pageMetadata } from "@/shared/lib/seo-metadata";
+import { organizationStructuredData } from "@/shared/lib/structured-data";
 
 const CATEGORIES = [
   {
@@ -109,16 +109,7 @@ export default async function HomePage() {
 
   return (
     <main id="main-content" tabIndex={-1} className="flex-grow min-w-0">
-      <JsonLd
-        data={{
-          "@context": "https://schema.org",
-          "@type": "Organization",
-          name: "Maderera San Judas Tadeo",
-          url: toAbsoluteUrl("/"),
-          logo: toAbsoluteUrl("/images/logo_maderera_san_judas_tadeo.png"),
-          areaServed: ["Talara", "Paita", "Chiclayo", "Piura", "Lambayeque"],
-        }}
-      />
+      <JsonLd data={organizationStructuredData()} />
       {/* 1. Hero — La puerta del patio */}
       <section className="grid grid-cols-1 lg:grid-cols-12">
         <div className="lg:col-span-6 bg-background flex flex-col justify-center px-gutter py-16 lg:py-24 lg:pl-[max(24px,calc((100vw-1280px)/2))]">

@@ -72,7 +72,7 @@ def initialize(app, root, env):
 def users(app, root, env):
     initialize(app, root, env)
     run(["node", "--import", "tsx",
-        "--test", "--test-isolation=none", "tests/usuarios.test.ts", "tests/commercial.test.ts", "tests/abuse.test.ts", "tests/images.test.ts", "tests/contracts.test.ts", "tests/url-policy.test.ts"], app, env)
+        "--test", "--test-isolation=none", "tests/usuarios.test.ts", "tests/commercial.test.ts", "tests/abuse.test.ts", "tests/images.test.ts", "tests/contracts.test.ts", "tests/url-policy.test.ts", "tests/structured-data.test.ts"], app, env)
     run(["node", "--import", "tsx", "--test", "--test-isolation=none", "tests/request-origin.test.ts"], app, env)
 
 
@@ -84,10 +84,11 @@ def copy_sources(app):
               "prisma/seed.ts", "next-env.d.ts", "next.config.ts", "postcss.config.mjs",
               "tailwind.config.ts", "eslint.config.mjs", "scripts/backup.ts",
               "tests/usuarios.test.ts", "tests/fixtures.mjs", "scripts/verify-phase1.py", "tests/contracts.test.ts",
-              "tests/url-policy.test.ts", "tests/request-origin.test.ts", "tests/fixtures/next-font-mock.cjs",
+              "tests/url-policy.test.ts", "tests/structured-data.test.ts", "tests/request-origin.test.ts", "tests/fixtures/next-font-mock.cjs",
               "tests/fixtures/block-external-network.cjs",
               "public/images/logo_maderera_san_judas_tadeo.png",
-              "public/images/maderera-san-judas-og.png", "src/shared/lib/seo-metadata.ts"]
+              "public/images/maderera-san-judas-og.png", "src/shared/lib/seo-metadata.ts",
+              "src/shared/lib/structured-data.ts"]
     # Incluye fuentes nuevas durante la validación previa al commit.
     files = sorted(set(files + [
         "src/admin/lib/image-input.ts", "src/admin/lib/image-reference.ts", "src/admin/lib/image-processing.ts",
@@ -158,6 +159,8 @@ def run_admin_e2e(app, port, env):
     origin = f"http://localhost:{port}"
     admin_env = dict(env)
     admin_env.update(SJT_CHROMIUM=chromium, AUTH_URL=origin, ADMIN_EMAIL=admin_email, ADMIN_PASSWORD=admin_password, SELLER_PASSWORD=seller_password)
+    if os.environ.get("SJT_FOOTER_CAPTURE_DIR"):
+        admin_env["SJT_FOOTER_CAPTURE_DIR"] = os.environ["SJT_FOOTER_CAPTURE_DIR"]
     run(["node", "tests/admin-e2e.mjs"], app, admin_env)
     con = sqlite3.connect(str(Path(env["SJT_DATA_ROOT"]) / "prod.db"))
     contacts = con.execute("select id,nombre,whatsapp,activo from contactos order by nombre").fetchall()

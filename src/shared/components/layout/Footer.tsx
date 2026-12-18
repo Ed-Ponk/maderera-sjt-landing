@@ -119,13 +119,13 @@ export function Footer({
               className="group flex items-start gap-3 text-on-primary-container hover:text-on-primary transition-colors"
             >
               <MapPin className="w-4 h-4 text-accent shrink-0 mt-0.5" />
-              <span>
+              <span className="min-w-0">
                 <span className="font-display uppercase tracking-wide text-on-primary">
                   {s.nombre}
                   {s.esProximamente && " — Próximamente"}
                 </span>
                 {s.direccion && (
-                  <span className="block text-on-primary-container">
+                  <span className="block [overflow-wrap:anywhere] text-on-primary-container">
                     {s.direccion}
                   </span>
                 )}
@@ -133,8 +133,8 @@ export function Footer({
             </Link>
           ))}
           <p className="text-xs text-on-primary-container/80 mt-1">
-            Despachos directos a obra y taller en Piura, Talara, Paita y
-            Chiclayo.
+            Consulta nuestros productos y opciones de atención comercial en
+            nuestras sedes.
           </p>
         </div>
       </div>
