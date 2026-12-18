@@ -660,3 +660,55 @@ Se observaron y parsearon bloques JSON-LD reales en Chromium. Los marcadores `F5
 | F5-ACC-07 | PENDIENTE | Fase 5.2.4. |
 
 F523-LOCAL-003 queda resuelto localmente en el alcance de imágenes estructuradas de Product junto con Store; F523-LOCAL-004 queda resuelto localmente al omitir atribuciones de marca no respaldadas. F52-CONTENT-001 y F52-SEO-003 permanecen PARTIAL; F52-LOCAL-001 permanece abierto hasta aceptación integrada y revisión empresarial. C19, C26 y C39 permanecen PARTIAL; React #418 no se declara resuelto. No se accedió a datos reales ni servicios externos. Fase 5.2.3.3 y 5.2.4 no iniciadas; Producción continúa NO-GO. Dependencias nuevas: 0; migraciones nuevas: 0. Huella final verificada del inventario funcional histórico exacto de 40 rutas: `e542f59dbd57a9248b192fa48c5ab01f8da5169c914c65a37846e337af39f72d`. La discrepancia anterior `a8d23f14514cb39d9baa379858cd853ac7e3574dc889c5de35c3bc73811e8a20` se debió a serializar los separadores como los caracteres literales `\n` en vez de LF. Python reprodujo la huella histórica `34b38f7da3e799e83b5cf1376f96ac537b651a4839947dbc96d1f2dc42883984` desde los blobs Git de la revisión protegida; Python y Node crypto produjeron manifiestos actuales byte a byte idénticos, con 40 filas LF, sin CRLF ni escape literal. El inventario no cambió y no hubo modificaciones funcionales nuevas. Inventario y hashes individuales en `/tmp/sjt-f52321p-MW5tEh/final-40-fingerprint.json`. Evidencia privada adicional en `/tmp/sjt-f52321p-MW5tEh/`.
+
+## Fase 5.2.3.3 — aceptación integrada de SEO local (2026-12-18)
+
+La aceptación integrada se ejecutó sobre la huella funcional protegida de 40 rutas (`e542f59dbd57a9248b192fa48c5ab01f8da5169c914c65a37846e337af39f72d`), sin cambios de código, pruebas, fixtures ni esquema. TypeScript, ESLint (0 errores; 5 advertencias preexistentes), sintaxis aplicable, `git diff --check` y `yarn test` pasaron; la suite registró 86/86 (84 pruebas principales y 2 HTTP Origin). Los smokes de producción sintética con `QUOTATIONS_ENABLED=false` y `true` terminaron ambos con código 0. Las verificaciones dinámicas usaron SQLite y datos sintéticos, build de producción, guard de red, fuentes sintéticas y Chromium local. No se consultaron datos empresariales, infraestructura ni servicios externos.
+
+Organization conserva su `@id` estable `https://madererasanjudastadeo.com/#organization`, el nombre comercial, la URL canónica y el logo local; omite propiedades empresariales no confirmadas. Store se emite solo para sedes activas operativas, refiere la identidad de Organization, usa la URL canónica de la ficha y conserva la dirección visible como texto cuando está disponible. Sedes próximas, inactivas e inexistentes no emiten Store. Product mantiene identidad canónica independiente de la sede, categoría y descripción visibles, imagen principal filtrada por la política pública y atributos técnicos visibles con unidades respaldadas; omite marca, fabricante, identificadores comerciales, ofertas, precios, stock, reseñas y valoraciones. Los objetos JSON-LD y breadcrumbs se parsearon en Chromium; sus valores se contrastaron con el contenido visible sintético. La serialización adversarial, CSP, política de imágenes y reflow permanecieron cubiertos.
+
+La matriz HTTP de 16 recursos y las aserciones del E2E registraron Inicio, Nosotros, catálogo, categorías, productos, sedes, 404 y recursos de metadata. En esa ejecución aislada, el runner configuró deliberadamente `http://localhost:<puerto>` como origen canónico sintético; por ello las URLs localhost del HTML y sitemap no representan una configuración de producción. El E2E comprobó rechazo de `Host` y `X-Forwarded-Host` hostiles. El código limita la excepción HTTP a una raíz sintética privada verificada; fuera de ella, el origen de producción es `https://madererasanjudastadeo.com`. No se declara una verificación de DNS, TLS ni publicación en buscadores.
+
+| Recurso representativo | HTTP | Canonical sintético | Robots | En sitemap | JSON-LD | Resultado local |
+|---|---:|---|---|---|---|---|
+| `/` | 200 | `http://localhost:<puerto>/` | index, follow | Sí | Organization | PASS |
+| `/nosotros` | 200 | `http://localhost:<puerto>/nosotros` | index, follow | Sí | — | PASS |
+| `/catalogo` | 307 | `/catalogo/maderas-en-tablones` (destino) | noindex, follow | No | — | PASS; redirección prevista |
+| `/catalogo/maderas-en-tablones` | 200 | ruta canónica de categoría | index, follow | Sí | BreadcrumbList | PASS |
+| `/catalogo/triplays-y-procesados` | 200 | ruta canónica de categoría | index, follow | Sí | BreadcrumbList | PASS |
+| `/producto/sjt-test` | 200 | ruta canónica de producto | index, follow | Sí | Product, BreadcrumbList | PASS sintético |
+| `/producto/triplay-test` | 200 | ruta canónica de producto | index, follow | Sí | Product, BreadcrumbList | PASS sintético |
+| `/sedes` | 200 | `/sedes` | index, follow | Sí | — | PASS |
+| `/sedes/sjt-test` (operativa) | 200 | ruta canónica de sede | index, follow | Sí | Store | PASS sintético |
+| `/sedes/futura` (próxima) | 200 | ruta canónica de sede | noindex, follow | No | — | PASS sintético |
+| `/sedes/oculta` (inactiva) | 404 | — | noindex | No | — | PASS sintético |
+| `/sedes/no-existe-integrado` | 404 | — | noindex | No | — | PASS sintético |
+| `/producto/no-existe-integrado` | 404 | — | noindex | No | — | PASS sintético |
+| `/catalogo/no-existe-integrado` | 404 | — | noindex | No | — | PASS sintético |
+| `/robots.txt` | 200 | no aplica | reglas comprobadas por E2E | no aplica | — | PASS |
+| `/sitemap.xml` | 200 | origen canónico sintético | no aplica | documento sitemap | — | PASS |
+
+Las cuatro transiciones administrativas de sede (próxima→operativa, operativa→próxima, operativa→inactiva e inactiva→operativa) volvieron a comprobar estado persistido, ficha, sitemap, metadata y presencia/ausencia de Store sin reiniciar ni esperar la expiración de caché; las fixtures se restauraron. Los seis marcadores `F522_SITEMAP_*`, los marcadores de Organization/Store/Product, `F523_FOOTER_LONG_ADDRESS_REFLOW_OK`, `JSONLD_ADVERSARIAL_SAFE_OK`, `CSP_NEGATIVE_CONTROLS_OK`, `ADMIN_E2E_PASS` y los marcadores aplicables de CSRF, imágenes, fuentes y guard de red aparecen en los logs de las ejecuciones satisfactorias. Los mensajes de Chromium sobre DBus/SODA/Vulkan son diagnósticos de entorno; no impidieron el E2E y los procesos finalizaron correctamente.
+
+| Criterio integrado | Estado | Evidencia y límite |
+|---|---|---|
+| SEO-INT-01 — Organization | PASS | Identidad, propiedades permitidas y omisiones comprobadas en HTML parseado y E2E. |
+| SEO-INT-02 — elegibilidad/identidad Store | PASS | Operativa con Store; próxima, inactiva e inexistente sin Store. |
+| SEO-INT-03 — relación Store–Organization | PASS | `parentOrganization.@id` coincide con Organization. |
+| SEO-INT-04 — identidad/elegibilidad Product | PASS | Canonical, `@id` y 404 sin marcado Product engañoso. |
+| SEO-INT-05 — propiedades Product | PASS | Datos visibles estructurados; propiedades comerciales no respaldadas omitidas. |
+| SEO-INT-06 — BreadcrumbList | PASS | Jerarquía, posiciones, nombres y URLs comprobados en categorías y productos. |
+| SEO-INT-07 — contenido visible/JSON-LD | PASS sintético | Nombre, categoría, descripción, imagen y atributos contrastados en Chromium; no valida veracidad empresarial. |
+| SEO-INT-08 — canonical/dominio | PASS local | Origen canónico configurado, independencia de headers hostiles y excepción local sintética documentada; no prueba DNS/TLS productivos. |
+| SEO-INT-09 — robots/sitemap | PASS local | Robots, índices, elegibilidad, rutas privadas y cuatro transiciones verificadas localmente. |
+| SEO-INT-10 — transiciones dinámicas | PASS sintético | Cuatro cambios mediante panel, lectura persistida independiente y respuesta HTTP posterior. |
+| SEO-INT-11 — imágenes | PARTIAL | Política técnica y referencias retiradas/fallbacks comprobados; autenticidad y derechos de imágenes persistidas requieren validación. |
+| SEO-INT-12 — NAP/trazabilidad | PARTIAL | Se preserva separación teléfono/WhatsApp y se omiten campos desconocidos; no se inspeccionó la base empresarial. |
+| SEO-INT-13 — contenido comercial | PARTIAL | Copy estático neutral; descripciones y datos persistidos requieren revisión empresarial. |
+| SEO-INT-14 — seguridad adversarial | PASS local | JSON-LD parseable, valores adversariales sin ejecución, CSP preservada. |
+| SEO-INT-15 — regresiones/responsive | PASS local en escenarios | Suite, smokes, reflow de dirección y mediciones de producto aplicables; no es certificación universal. |
+| SEO-INT-16 — integridad | PASS | 40 rutas, huella protegida, manifiestos, esquema, migraciones, referencias y árbol verificados. |
+
+La documentación comercial confirma como referencias el nombre y origen canónicos, direcciones normalizadas propuestas y números de WhatsApp (Chiclayo y Talara comparten intencionalmente contacto). Esas referencias no certifican los registros persistidos. Razón social, RUC, teléfonos para llamadas, correo, redes definitivas, horarios especiales, coordenadas y fotografías oficiales siguen pendientes de confirmación. Por tanto **F5-ACC-06 queda PARTIAL: aceptación técnica local satisfactoria; validación empresarial pendiente**. F52-CONTENT-001 y F52-SEO-003 permanecen PARTIAL; F52-LOCAL-001 sigue abierto en su alcance empresarial residual. F523-LOCAL-003 y F523-LOCAL-004 permanecen resueltos localmente en sus alcances aprobados. C19, C26 y C39 permanecen PARTIAL; React #418 no se declara resuelto. F5-ACC-04 sigue PARTIAL y F5-ACC-07 pendiente. Fases 5.2.4 y 5.3 no se inician; Producción permanece **NO-GO**.
+
+La huella de 40 rutas permanece `e542f59dbd57a9248b192fa48c5ab01f8da5169c914c65a37846e337af39f72d`; no se realizaron cambios funcionales ni se añadieron dependencias o migraciones. La matriz HTTP, inventario, hashes y logs de esta aceptación se conservan fuera del repositorio en `/tmp/sjt-f5233.d0JpOu/`.
