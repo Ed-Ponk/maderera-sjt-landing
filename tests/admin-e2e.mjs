@@ -295,7 +295,7 @@ try {
   });
   await assertSeoMetadata("/producto/sjt-test?sede=beta", {
     title: "SJT sintético | Maderera San Judas Tadeo", canonical: "/producto/sjt-test",
-    image: "/images/logo_maderera_san_judas_tadeo.png",
+    image: "/images/sjt-test-product.png",
   });
   await assertSeoMetadata("/sedes/sjt-test", {
     title: "Sede Sede sintética | Maderera San Judas Tadeo", canonical: "/sedes/sjt-test",
@@ -317,6 +317,128 @@ try {
   console.log("F523_STORE_ORGANIZATION_RELATION_OK");
   console.log("F523_STORE_ADDRESS_POLICY_OK");
   console.log("F523_STORE_PHONE_HOURS_OMITTED_OK");
+
+  async function readProductJsonLd(path) {
+    await goto(path);
+    const values = await currentJsonLd();
+    const product = values.filter(value => value["@type"] === "Product");
+    assert.equal(product.length, 1, `una entidad Product en ${path}`);
+    return {
+      product: product[0],
+      breadcrumb: values.find(value => value["@type"] === "BreadcrumbList"),
+      visible: await evaluate(`(()=>{
+        const main=document.querySelector('main');
+        const heading=main?.querySelector('h1');
+        const category=[...main?.querySelectorAll('span')??[]].find(node=>node.textContent.trim()==="Prueba" || node.textContent.trim()==="Triplay sintético")?.textContent.trim() ?? null;
+        const description=heading?.parentElement?.querySelector('p')?.textContent ?? null;
+        const specs=[...main?.querySelectorAll('dl > div')??[]].map(row=>({name:row.querySelector('dt')?.textContent.trim(),value:row.querySelector('dd')?.textContent.trim()}));
+        return {heading:heading?.textContent.trim() ?? null,category,description,specs,text:main?.innerText ?? '',canonical:document.querySelector('link[rel="canonical"]')?.href ?? null};
+      })()`),
+    };
+  }
+
+  const timberProductResult = await readProductJsonLd("/producto/sjt-test?sede=beta");
+  const timberProduct = timberProductResult.product;
+  assert.equal(timberProduct["@id"], origin + "/producto/sjt-test#product");
+  assert.equal(timberProduct.url, origin + "/producto/sjt-test");
+  assert.equal(timberProduct.url, timberProductResult.visible.canonical);
+  assert.equal(timberProduct.name, timberProductResult.visible.heading);
+  assert.equal(timberProduct.category, timberProductResult.visible.category);
+  assert.equal(timberProduct.description, timberProductResult.visible.description);
+  assert.equal(timberProduct.image, origin + "/images/sjt-test-product.png");
+  assert.deepEqual(timberProduct.additionalProperty, [
+    { "@type": "PropertyValue", name: "Especie", value: 'Cachimbo </script><script>window.__sjtSpeciesInjected=true</script> Ñandú' },
+    { "@type": "PropertyValue", name: "Densidad", value: "0.68 g/cm³" },
+    { "@type": "PropertyValue", name: "Humedad", value: "12%–15%" },
+    { "@type": "PropertyValue", name: "Espesor", value: 50.8, unitCode: "MMT" },
+    { "@type": "PropertyValue", name: "Ancho", value: 203.2, unitCode: "MMT" },
+    { "@type": "PropertyValue", name: "Largo", value: 3048, unitCode: "MMT" },
+  ]);
+  assert.ok(timberProductResult.visible.specs.some(row => row.name === "Especie" && row.value.includes("Cachimbo")));
+  assert.ok(timberProductResult.visible.text.includes("50.8 mm"));
+  for (const field of ["brand", "manufacturer", "seller", "parentOrganization", "distributor", "sku", "mpn", "gtin", "offers", "availability", "aggregateRating", "review"]) {
+    assert.equal(field in timberProduct, false, `Product no debe emitir ${field}`);
+  }
+  assert.deepEqual(timberProductResult.breadcrumb.itemListElement.map(item => [item.position, item.name, item.item]), [
+    [1, "Inicio", origin + "/"],
+    [2, "Prueba", origin + "/catalogo/maderas-en-tablones"],
+    [3, "SJT sintético", origin + "/producto/sjt-test"],
+  ]);
+  assert.equal(await evaluate("window.__sjtJsonLdExecuted"), undefined);
+  assert.equal(await evaluate("window.__sjtSpeciesInjected"), undefined);
+  console.log("F523_PRODUCT_CANONICAL_ID_OK");
+  console.log("F523_PRODUCT_BUSINESS_FIELDS_OMITTED_OK");
+  console.log("F523_PRODUCT_VISIBLE_PROPERTIES_OK");
+  console.log("F523_PRODUCT_BREADCRUMB_CONSISTENCY_OK");
+  console.log("F523_PRODUCT_JSONLD_ADVERSARIAL_OK");
+
+  const triplayResult = await readProductJsonLd("/producto/triplay-test?sede=sjt-test");
+  assert.equal(triplayResult.product.name, "Triplay sintético");
+  assert.equal(triplayResult.product.category, triplayResult.visible.category);
+  assert.equal(triplayResult.product.description, triplayResult.visible.description);
+  assert.equal("image" in triplayResult.product, false);
+  assert.equal(triplayResult.product.additionalProperty.some(property => property.name === "Especie"), false);
+  assert.deepEqual(triplayResult.product.additionalProperty, [
+    { "@type": "PropertyValue", name: "Densidad", value: "0.55 g/cm³" },
+    { "@type": "PropertyValue", name: "Humedad", value: "8%–12%" },
+    { "@type": "PropertyValue", name: "Espesor", value: 18, unitCode: "MMT" },
+    { "@type": "PropertyValue", name: "Ancho", value: 1220, unitCode: "MMT" },
+    { "@type": "PropertyValue", name: "Largo", value: 2440, unitCode: "MMT" },
+  ]);
+  assert.ok(triplayResult.visible.text.includes("18 mm"));
+
+  const emptyProductResult = await readProductJsonLd("/producto/vacio-test");
+  assert.equal(emptyProductResult.product.name, "Producto sin descripción");
+  assert.equal("description" in emptyProductResult.product, false);
+  assert.equal("image" in emptyProductResult.product, false);
+  assert.equal("additionalProperty" in emptyProductResult.product, false);
+
+  const missingProductResponse = await fetch(origin + "/producto/no-existe-product-seo", { redirect: "manual" });
+  assert.equal(missingProductResponse.status, 404);
+  assert.equal((await missingProductResponse.text()).includes('"@type":"Product"'), false);
+  console.log("F523_PRODUCT_NOT_FOUND_OK");
+
+  const productIdentityByContext = [];
+  await call("Network.deleteCookies", { name: "sjt-sede-v1", url: origin });
+  for (const path of ["/producto/sjt-test", "/producto/sjt-test?sede=beta", "/producto/sjt-test?sede=missing"]) {
+    const value = await readProductJsonLd(path);
+    productIdentityByContext.push({ id: value.product["@id"], url: value.product.url, canonical: value.visible.canonical });
+  }
+  await call("Network.setCookie", { url: origin, name: "sjt-sede-v1", value: "beta", path: "/", sameSite: "Lax" });
+  const cookieSelectedProduct = await readProductJsonLd("/producto/sjt-test");
+  productIdentityByContext.push({ id: cookieSelectedProduct.product["@id"], url: cookieSelectedProduct.product.url, canonical: cookieSelectedProduct.visible.canonical });
+  assert.deepEqual(productIdentityByContext, Array.from({ length: 4 }, () => ({
+    id: origin + "/producto/sjt-test#product",
+    url: origin + "/producto/sjt-test",
+    canonical: origin + "/producto/sjt-test",
+  })));
+  await call("Network.deleteCookies", { name: "sjt-sede-v1", url: origin });
+  console.log("F523_PRODUCT_BRANCH_INDEPENDENCE_OK");
+
+  const productReflowMeasurements = [];
+  for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1440, 900]]) {
+    await call("Emulation.setDeviceMetricsOverride", {
+      width, height, deviceScaleFactor: 1, mobile: width < 768, screenWidth: width, screenHeight: height,
+    });
+    await goto("/producto/sjt-test?sede=beta");
+    await evaluate("document.fonts.ready.then(() => true)");
+    const measurement = await evaluate(`(()=>({
+      viewport:{innerWidth:window.innerWidth,clientWidth:document.documentElement.clientWidth,visualViewportWidth:window.visualViewport?.width ?? null,dpr:window.devicePixelRatio},
+      document:{scrollWidth:document.documentElement.scrollWidth,bodyScrollWidth:document.body.scrollWidth},
+      heading:document.querySelector('main h1')?.textContent.trim() ?? '',
+      description:document.querySelector('main h1')?.parentElement?.querySelector('p')?.textContent ?? '',
+      clipping:[...document.querySelectorAll('main h1,main h1 + p,main dd')].some(el=>el.scrollWidth>el.clientWidth && getComputedStyle(el).overflowX==='hidden')
+    }))()`);
+    assert.ok(Math.abs(measurement.viewport.innerWidth - width) <= 1, `viewport efectivo ${width}: ${JSON.stringify(measurement)}`);
+    assert.ok(Math.abs(measurement.viewport.visualViewportWidth - measurement.viewport.clientWidth) <= 1,
+      `visual viewport y clientWidth deben concordar en ${width}: ${JSON.stringify(measurement)}`);
+    assert.equal(measurement.document.scrollWidth, measurement.viewport.clientWidth, `overflow en ${width}: ${JSON.stringify(measurement)}`);
+    assert.equal(measurement.document.bodyScrollWidth, measurement.viewport.clientWidth, `body overflow en ${width}`);
+    assert.equal(measurement.clipping, false, `texto recortado en ${width}`);
+    assert.ok(measurement.description.includes("window.__sjtJsonLdExecuted"));
+    productReflowMeasurements.push({ width, ...measurement });
+  }
+  console.log("F523_PRODUCT_RESPONSIVE_OK", JSON.stringify(productReflowMeasurements));
   await assertSeoMetadata("/sedes?sede=missing", {
     title: "Nuestras sedes | Maderera San Judas Tadeo", canonical: "/sedes",
   });
@@ -547,8 +669,8 @@ try {
     }
     await capture("product-no-photo", "/producto/relacionado", 390, 844, "imagen vacía sintética");
     await capture("product-no-photo", "/producto/relacionado", 1440, 900, "imagen vacía sintética");
-    await capture("product-valid-image", "/producto/sjt-test?sede=sjt-test", 390, 844, "logo local sintético de fixture; no fotografía empresarial");
-    await capture("product-valid-image", "/producto/sjt-test?sede=sjt-test", 1440, 900, "logo local sintético de fixture; no fotografía empresarial");
+    await capture("product-valid-image", "/producto/sjt-test?sede=sjt-test", 390, 844, "recurso de imagen sintético; no fotografía empresarial");
+    await capture("product-valid-image", "/producto/sjt-test?sede=sjt-test", 1440, 900, "recurso de imagen sintético; no fotografía empresarial");
     await capture("branch-no-photo", "/sedes/sjt-test", 390, 844, "sede sintética sin fotografía");
     await capture("branch-no-photo", "/sedes/sjt-test", 1440, 900, "sede sintética sin fotografía");
 
@@ -583,7 +705,18 @@ try {
       assert.equal(fallback.illustration, true);
       assert.equal(fallback.remote, false);
       assert.equal(fallback.title, "Relacionado");
+      const structured = (await currentJsonLd()).find(value => value["@type"] === "Product");
+      assert.ok(structured, "la ficha del producto existente conserva Product");
+      assert.equal("image" in structured, false, "imagen ausente o referencial no aparece en Product");
     }
+    for (const imageUrl of ["/images/logo_maderera_san_judas_tadeo.png", "/images/maderera-san-judas-og.png"]) {
+      visualDb.prepare("UPDATE productos SET imagenUrl=? WHERE id=?").run(imageUrl, referenceProduct.id);
+      await goto("/producto/relacionado");
+      const structured = (await currentJsonLd()).find(value => value["@type"] === "Product");
+      assert.ok(structured);
+      assert.equal("image" in structured, false, "logo corporativo y Open Graph no representan una fotografía de producto");
+    }
+    console.log("F523_PRODUCT_PUBLIC_IMAGE_POLICY_OK");
     visualDb.prepare("UPDATE productos SET imagenUrl=? WHERE id=?").run(originalProductImage, referenceProduct.id);
 
     visualDb.prepare("UPDATE sedes SET imagenUrl=? WHERE id=?").run(approvedLocalImage, referenceBranch.id);

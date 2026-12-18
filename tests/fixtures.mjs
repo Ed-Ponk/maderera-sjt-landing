@@ -11,6 +11,8 @@ try {
     await sharp({ create: { width: 120, height: 40, channels: 3, background: "#ddd" } })
       .png().toFile("public" + logo + suffix + ".png");
   }
+  await sharp({ create: { width: 64, height: 48, channels: 3, background: "#9b7653" } })
+    .png().toFile("public/images/sjt-test-product.png");
   await prisma.contacto.createMany({ data: [
     { id: "shared", nombre: "Contacto sintético", whatsapp: "51900000001" },
     { id: "other", nombre: "Segundo", whatsapp: "51900000002" },
@@ -32,13 +34,20 @@ try {
     orden: 0,
   } });
   const category = await prisma.categoria.create({ data: { nombre: "Prueba", slug: "maderas-en-tablones" } });
-  await prisma.categoria.create({ data: { nombre: "Triplay sintético", slug: "triplays-y-procesados", orden: 1 } });
+  const plywoodCategory = await prisma.categoria.create({ data: { nombre: "Triplay sintético", slug: "triplays-y-procesados", orden: 1 } });
   await prisma.categoria.create({ data: { nombre: "Otra categoría", slug: "otra", orden: 2 } });
   await prisma.producto.create({
     data: {
       nombre: "SJT sintético", slug: "sjt-test",
       descripcion: '</script><script>window.__sjtJsonLdExecuted=true</script> "comillas" & ☃',
-      imagenUrl: logo + ".png", destacado: true, categoriaId: category.id,
+      imagenUrl: "/images/sjt-test-product.png", destacado: true, categoriaId: category.id,
+      tipoMadera: 'Cachimbo </script><script>window.__sjtSpeciesInjected=true</script> Ñandú',
+      densidad: "0.68 g/cm³",
+      humedad: "12%–15%",
+      espesorMm: 50.8,
+      anchoMm: 203.2,
+      largoMm: 3048,
+      medidasDisplay: '2\" x 8\" x 10\'',
       sedes: { create: [
         { sedeId: "sjt-test", estado: "DISPONIBLE" },
         { sedeId: "beta", estado: "A_PEDIDO" },
@@ -49,6 +58,16 @@ try {
   await prisma.producto.create({ data: {
     nombre: "Relacionado", slug: "relacionado", descripcion: "Sin inventario",
     categoriaId: category.id, imagenUrl: "",
+  } });
+  await prisma.producto.create({ data: {
+    nombre: "Triplay sintético", slug: "triplay-test", descripcion: "Descripción sintética de triplay",
+    categoriaId: plywoodCategory.id, imagenUrl: "", tipoProducto: "TABLERO_PROCESADO",
+    densidad: "0.55 g/cm³", humedad: "8%–12%", espesorMm: 18, anchoMm: 1220, largoMm: 2440,
+    medidasDisplay: "1.22m x 2.44m x 18mm",
+  } });
+  await prisma.producto.create({ data: {
+    nombre: "Producto sin descripción", slug: "vacio-test", descripcion: "   ",
+    categoriaId: category.id, imagenUrl: "", tipoProducto: "MADERA_TABLON",
   } });
 } finally {
   await prisma.$disconnect();

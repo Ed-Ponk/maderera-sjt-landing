@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import { displayImage } from "@/admin/lib/image-reference";
 import Image from "next/image";
 import { BranchLink as Link } from "@/shared/components/Commercial";
 import { Suspense } from "react";
@@ -18,6 +17,7 @@ import { isExternalImage } from "@/admin/lib/image-reference";
 import { publicDisplayImage } from "@/shared/lib/public-image";
 import { MaterialIllustration } from "@/shared/components/visual/MaterialIllustration";
 import { pageMetadata } from "@/shared/lib/seo-metadata";
+import { productStructuredData } from "@/shared/lib/structured-data";
 
 export const revalidate = 300;
 export const dynamicParams = true;
@@ -108,17 +108,22 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     { label: "Largo", value: producto.largoMm },
   ].filter((r) => r.value);
 
-  const productAbsUrl = toAbsoluteUrl(`/producto/${producto.slug}`);
-  const productJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: producto.nombre,
-    description: producto.descripcion,
-    image: displayImage(producto.imagenUrl, "productos") ? [toAbsoluteUrl(displayImage(producto.imagenUrl, "productos"))] : undefined,
-    brand: { "@type": "Brand", name: "Maderera San Judas Tadeo" },
-    category: producto.categoria.nombre,
-    url: productAbsUrl,
-  };
+  const productJsonLd = productStructuredData({
+    slug: producto.slug,
+    nombre: producto.nombre,
+    categoriaNombre: producto.categoria.nombre,
+    descripcion: producto.descripcion,
+    imagen: producto.imagenUrl,
+    tipoProducto: producto.tipoProducto,
+    tipoMadera: producto.tipoMadera,
+    espesorMm: producto.espesorMm,
+    anchoMm: producto.anchoMm,
+    largoMm: producto.largoMm,
+    densidad: producto.densidad,
+    humedad: producto.humedad,
+    medidasDisplay: producto.medidasDisplay,
+  });
+  const productAbsUrl = productJsonLd.url;
   const breadcrumbJsonLd = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
