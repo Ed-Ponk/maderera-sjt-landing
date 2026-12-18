@@ -11,6 +11,7 @@ import { JsonLd } from "@/shared/components/JsonLd";
 import { isExternalImage } from "@/admin/lib/image-reference";
 import { publicDisplayImage } from "@/shared/lib/public-image";
 import { BranchIllustration } from "@/shared/components/visual/BranchIllustration";
+import { pageMetadata } from "@/shared/lib/seo-metadata";
 
 export const revalidate = 300;
 export const dynamicParams = true;
@@ -35,26 +36,19 @@ export async function generateMetadata({ params }: SedePageProps): Promise<Metad
   });
 
   if (!sede) {
-    return { title: "Sede no encontrada | Maderera San Judas Tadeo" };
+    return { title: "Sede no encontrada | Maderera San Judas Tadeo", robots: { index: false, follow: true } };
   }
 
-  const cover =
-    displayImage(sede.imagenes[0]?.url ?? sede.imagenUrl ?? null, "sedes");
-
-  return {
+  const cover = publicDisplayImage(sede.imagenes[0]?.url ?? sede.imagenUrl ?? null, "sedes");
+  return pageMetadata({
     title: `Sede ${sede.nombre}${sede.esProximamente ? " (Próximamente)" : ""} | Maderera San Judas Tadeo`,
-    description: `Información de contacto, ubicación y catálogo disponible para la Sede ${sede.nombre}.`,
-    alternates: { canonical: `/sedes/${sede.slug}` },
-    openGraph: {
-      title: `Sede ${sede.nombre} | Maderera San Judas Tadeo`,
-      description: `${sede.direccion}. Contacto y catálogo disponible en la Sede ${sede.nombre}.`,
-      url: `/sedes/${sede.slug}`,
-      siteName: "Maderera San Judas Tadeo",
-      locale: "es_PE",
-      type: "website",
-      images: cover ? [{ url: toAbsoluteUrl(cover), alt: `Sede ${sede.nombre}` }] : undefined,
-    },
-  };
+    description: sede.esProximamente
+      ? `Información de la sede ${sede.nombre}. Fecha de apertura por confirmar.`
+      : `Información de la sede ${sede.nombre} y sus canales de atención disponibles.`,
+    path: `/sedes/${sede.slug}`,
+    image: cover || undefined,
+    index: !sede.esProximamente,
+  });
 }
 
 export default async function SedeDetailPage({ params }: SedePageProps) {

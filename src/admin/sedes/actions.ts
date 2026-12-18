@@ -86,6 +86,7 @@ export async function createSede(
   revalidateAfterCommit(() => {
     revalidatePath("/sedes"); revalidatePath("/sedes/[sedeSlug]", "page");
     revalidatePath("/producto/[productSlug]", "page"); revalidatePath("/catalogo/[categorySlug]", "page");
+    revalidatePath("/sitemap.xml");
     revalidatePath("/", "layout");
   });
   return { ok: true };
@@ -179,6 +180,7 @@ export async function updateSede(
   revalidateAfterCommit(() => {
     revalidatePath("/sedes"); revalidatePath("/sedes/[sedeSlug]", "page");
     revalidatePath("/producto/[productSlug]", "page"); revalidatePath("/catalogo/[categorySlug]", "page");
+    revalidatePath("/sitemap.xml");
     revalidatePath("/", "layout");
   });
   return { ok: true };
@@ -195,6 +197,6 @@ export async function deleteSede(id: string): Promise<SedeActionResult> {
     reportApplicationFailure("admin.delete");
     return { ok: false, message: "No se pudo eliminar la sede." };
   }
-  revalidateAfterCommit(() => { revalidatePath("/sedes"); revalidatePath("/", "layout"); });
+  revalidateAfterCommit(() => { revalidatePath("/sedes"); revalidatePath("/sitemap.xml"); revalidatePath("/", "layout"); });
   return { ok: true };
 }

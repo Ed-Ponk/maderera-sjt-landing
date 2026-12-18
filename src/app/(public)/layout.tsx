@@ -1,31 +1,10 @@
 import { CommercialProvider } from "@/shared/components/Commercial";
 import { cookies } from "next/headers";
 import { preferenceKey, quotationsEnabled } from "@/shared/lib/commercial";
-import type { Metadata } from "next";
 import { prisma } from "@/shared/lib/prisma";
 import { publicDirectory, categories } from "@/shared/lib/directory";
 import { Header } from "@/shared/components/layout/Header";
 import { Footer } from "@/shared/components/layout/Footer";
-
-export const metadata: Metadata = {
-  title: "Catálogo de Productos | Maderera San Judas Tadeo",
-  description:
-    "Catálogo oficial de maderas estructurales en tablones, triplays marinos y acabados. Sedes en Talara, Paita y Chiclayo.",
-  openGraph: {
-    title: "Maderera San Judas Tadeo - Catálogo Corporativo",
-    description:
-      "Venta de madera nacional e importada de alta calidad para construcción y carpintería en el Norte del Perú.",
-    siteName: "Maderera San Judas Tadeo",
-    locale: "es_PE",
-    type: "website",
-    images: [
-      {
-        url: "https://images.unsplash.com/photo-1472851294608-062f824d29cc?w=1200&q=80",
-        alt: "Maderera San Judas Tadeo",
-      },
-    ],
-  },
-};
 
 export default async function PublicLayout({
   children,

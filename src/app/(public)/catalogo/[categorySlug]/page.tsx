@@ -1,4 +1,3 @@
-import { displayImage } from "@/admin/lib/image-reference";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { prisma } from "@/shared/lib/prisma";
@@ -13,6 +12,7 @@ import { toAbsoluteUrl } from "@/shared/lib/site-url";
 import { JsonLd } from "@/shared/components/JsonLd";
 import { singleSearchValue, validWoodFilter } from "@/shared/lib/catalog-filters";
 import { publicDisplayImage } from "@/shared/lib/public-image";
+import { pageMetadata } from "@/shared/lib/seo-metadata";
 import type { Metadata } from "next";
 
 export const revalidate = 300;
@@ -46,7 +46,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   });
 
   if (!categoria) {
-    return { title: "Categoría no encontrada | Maderera San Judas Tadeo" };
+    return { title: "Categoría no encontrada | Maderera San Judas Tadeo", robots: { index: false, follow: true } };
   }
 
   const primerProducto = await prisma.producto.findFirst({
@@ -55,22 +55,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     orderBy: { nombre: "asc" },
   });
 
-  return {
+  return pageMetadata({
     title: `${categoria.nombre} | Maderera San Judas Tadeo`,
-    description: categoria.descripcion || `Explora nuestro catálogo de ${categoria.nombre}. Envíos a Talara, Paita y Chiclayo.`,
-    alternates: { canonical: `/catalogo/${categoria.slug}` },
-    openGraph: {
-      title: `${categoria.nombre} | Maderera San Judas Tadeo`,
-      description: categoria.descripcion || `Explora nuestro catálogo de ${categoria.nombre}. Envíos a Talara, Paita y Chiclayo.`,
-      url: `/catalogo/${categoria.slug}`,
-      siteName: "Maderera San Judas Tadeo",
-      locale: "es_PE",
-      type: "website",
-      images: primerProducto
-        ? [{ url: toAbsoluteUrl(displayImage(primerProducto.imagenUrl, "productos")), alt: categoria.nombre }]
-        : undefined,
-    },
-  };
+    description: `Explora los productos publicados en la categoría ${categoria.nombre} y consulta sus características disponibles.`,
+    path: `/catalogo/${categoria.slug}`,
+    image: publicDisplayImage(primerProducto?.imagenUrl, "productos") || undefined,
+  });
 }
 
 export default async function CategoryPage({ params, searchParams }: PageProps) {

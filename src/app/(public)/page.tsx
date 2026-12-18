@@ -15,9 +15,7 @@ import { publicDisplayImage } from "@/shared/lib/public-image";
 import { MaterialIllustration, materialKindForCategorySlug } from "@/shared/components/visual/MaterialIllustration";
 import { CorporateComposition } from "@/shared/components/visual/CorporateComposition";
 import { BranchIllustration } from "@/shared/components/visual/BranchIllustration";
-
-const HERO_FALLBACK =
-  "https://images.unsplash.com/photo-1472851294608-062f824d29cc?w=1600&q=80";
+import { pageMetadata } from "@/shared/lib/seo-metadata";
 
 const CATEGORIES = [
   {
@@ -49,21 +47,11 @@ const CATEGORIES = [
   },
 ];
 
-export const metadata: Metadata = {
-  title: "Inicio | Maderera San Judas Tadeo",
-  description:
-    "Aserradero y depósito de madera en el norte del Perú: tablones, triplays y acabados con especificaciones reales y disponibilidad por sede en Talara, Paita y Chiclayo.",
-  openGraph: {
-    title: "Inicio | Maderera San Judas Tadeo",
-    description:
-      "Aserradero y depósito de madera en el norte del Perú: especificaciones reales y disponibilidad por sede en Talara, Paita y Chiclayo.",
-    url: "/",
-    siteName: "Maderera San Judas Tadeo",
-    locale: "es_PE",
-    type: "website",
-    images: [{ url: HERO_FALLBACK, alt: "Madera estructural apilada en el aserradero" }],
-  },
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Madera y triplay | Maderera San Judas Tadeo",
+  description: "Conoce nuestro catálogo de tablones de madera y triplay. Consulta las características de nuestros productos y su disponibilidad por sede.",
+  path: "/",
+});
 
 const PROMISES = [
   {

@@ -3,6 +3,13 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { publicDirectory } from "@/shared/lib/directory";
 import { preferenceKey, resolveBranch } from "@/shared/lib/commercial";
+import { pageMetadata } from "@/shared/lib/seo-metadata";
+
+export const metadata = pageMetadata({
+  title: "Nuestras sedes | Maderera San Judas Tadeo",
+  description: "Consulta la información publicada de nuestras sedes y elige dónde recibir atención comercial.",
+  path: "/sedes",
+});
 
 export default async function SedesIndexPage({ searchParams }: {
   searchParams: Promise<{ sede?: string | string[] }>;

@@ -2,6 +2,18 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { categories } from "@/shared/lib/directory";
 import { DirectContact } from "@/shared/components/Commercial";
+import type { Metadata } from "next";
+import { pageMetadata } from "@/shared/lib/seo-metadata";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const [first] = await categories();
+  return pageMetadata({
+    title: "Catálogo de madera y triplay | Maderera San Judas Tadeo",
+    description: "Conoce los productos publicados y consulta sus características y disponibilidad declarativa por sede.",
+    path: "/catalogo",
+    index: !first,
+  });
+}
 
 export default async function CatalogoIndexPage({ searchParams }: {
   searchParams: Promise<{ sede?: string | string[] }>;

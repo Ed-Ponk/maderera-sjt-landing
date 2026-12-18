@@ -196,6 +196,123 @@ try {
       }
     }
   };
+
+  const sitemapResponse = await fetch(origin + "/sitemap.xml");
+  assert.equal(sitemapResponse.status, 200);
+  const sitemapXml = await sitemapResponse.text();
+  console.log("F522_SITEMAP_HTTP_OBSERVATION", JSON.stringify({
+    phase: "initial", status: sitemapResponse.status,
+    cacheControl: sitemapResponse.headers.get("cache-control"),
+    age: sitemapResponse.headers.get("age"),
+    xCache: sitemapResponse.headers.get("x-cache"),
+  }));
+  const sitemapUrls = [...sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+  assert.ok(sitemapUrls.length > 0);
+  assert.equal(new Set(sitemapUrls).size, sitemapUrls.length, "sitemap sin URLs duplicadas");
+  assert.ok(sitemapUrls.includes(origin + "/"));
+  assert.ok(sitemapUrls.includes(origin + "/nosotros"));
+  assert.ok(sitemapUrls.includes(origin + "/sedes"));
+  assert.ok(sitemapUrls.includes(origin + "/sedes/sjt-test"));
+  assert.ok(!sitemapUrls.includes(origin + "/sedes/futura"));
+  assert.ok(!sitemapUrls.includes(origin + "/sedes/oculta"));
+  assert.ok(sitemapUrls.includes(origin + "/catalogo/maderas-en-tablones"));
+  assert.ok(sitemapUrls.includes(origin + "/producto/sjt-test"));
+  assert.ok(!sitemapUrls.includes(origin + "/catalogo"), "índice que redirige excluido del sitemap");
+  assert.ok(!sitemapXml.includes("<lastmod>"), "sitemap omite fechas de modificación no fiables");
+  const shareImageResponse = await fetch(origin + "/images/maderera-san-judas-og.png");
+  assert.equal(shareImageResponse.status, 200);
+  assert.match(shareImageResponse.headers.get("content-type") ?? "", /^image\/png/);
+  const shareImage = Buffer.from(await shareImageResponse.arrayBuffer());
+  assert.deepEqual([...shareImage.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.deepEqual([shareImage.readUInt32BE(16), shareImage.readUInt32BE(20)], [1200, 630]);
+  const sedeIndexResponse = await fetch(origin + "/sedes", { redirect: "manual" });
+  assert.equal(sedeIndexResponse.status, 200, "el índice de sedes es estable para rastreadores sin cookies");
+  const catalogIndexResponse = await fetch(origin + "/catalogo", { redirect: "manual" });
+  assert.equal(catalogIndexResponse.status, 307, "el índice de catálogo conserva la redirección comercial");
+  assert.equal(new URL(catalogIndexResponse.headers.get("location"), origin).pathname, "/catalogo/maderas-en-tablones");
+
+  const robotsResponse = await fetch(origin + "/robots.txt");
+  assert.equal(robotsResponse.status, 200);
+  const robotsText = await robotsResponse.text();
+  assert.match(robotsText, /Disallow: \/admin/);
+  assert.match(robotsText, /Disallow: \/api/);
+  assert.match(robotsText, /Allow: \/uploads\//);
+  assert.doesNotMatch(robotsText, /Disallow: \/uploads(?:\s|$)/);
+  assert.ok(robotsText.includes("Sitemap: " + origin + "/sitemap.xml"));
+  assert.equal(sitemapUrls.filter(url => url === origin + "/sedes/futura").length, 0);
+  console.log("F522_SITEMAP_INITIAL_POLICY_OK");
+
+  async function assertSeoMetadata(path, expected) {
+    await goto(path);
+    await waitFor(`!!document.querySelector('link[rel="canonical"]')`, "canonical " + path);
+    const meta = await evaluate(`(()=>({
+      title:document.title,
+      description:document.querySelector('meta[name="description"]')?.content ?? null,
+      canonical:document.querySelector('link[rel="canonical"]')?.href ?? null,
+      robots:document.querySelector('meta[name="robots"]')?.content ?? null,
+      ogTitle:document.querySelector('meta[property="og:title"]')?.content ?? null,
+      ogDescription:document.querySelector('meta[property="og:description"]')?.content ?? null,
+      ogUrl:document.querySelector('meta[property="og:url"]')?.content ?? null,
+      ogImage:document.querySelector('meta[property="og:image"]')?.content ?? null,
+      twitterCard:document.querySelector('meta[name="twitter:card"]')?.content ?? null
+    }))()`);
+    assert.equal(meta.title, expected.title, path + " title");
+    assert.ok(meta.description && meta.description.length > 0, path + " description");
+    const expectedUrl = new URL(expected.canonical, origin).href;
+    assert.equal(new URL(meta.canonical).href, expectedUrl, path + " canonical");
+    assert.equal(new URL(meta.ogUrl).href, expectedUrl, path + " Open Graph URL");
+    assert.equal(meta.ogTitle, expected.title, path + " Open Graph title");
+    assert.equal(meta.ogDescription, meta.description, path + " Open Graph description");
+    assert.equal(meta.twitterCard, "summary_large_image", path + " Twitter card");
+    assert.equal(meta.ogImage, origin + (expected.image || "/images/maderera-san-judas-og.png"), path + " Open Graph image");
+    assert.equal(meta.robots?.includes("noindex") ?? false, expected.noindex ?? false, path + " robots");
+    return meta;
+  }
+
+  const hostileHostResponse = await fetch(origin + "/nosotros", {
+    headers: { Host: "attacker.invalid", "X-Forwarded-Host": "attacker.invalid" },
+  });
+  assert.equal(hostileHostResponse.status, 200);
+  const hostileHostHtml = await hostileHostResponse.text();
+  assert.ok(hostileHostHtml.includes(`<link rel="canonical" href="${origin}/nosotros"`));
+  assert.equal(hostileHostHtml.includes("attacker.invalid"), false);
+
+  await assertSeoMetadata("/", {
+    title: "Madera y triplay | Maderera San Judas Tadeo", canonical: "/",
+  });
+  await assertSeoMetadata("/nosotros", {
+    title: "Nosotros | Maderera San Judas Tadeo", canonical: "/nosotros",
+  });
+  await assertSeoMetadata("/catalogo/maderas-en-tablones?madera=Pino", {
+    title: "Prueba | Maderera San Judas Tadeo", canonical: "/catalogo/maderas-en-tablones",
+  });
+  await assertSeoMetadata("/producto/relacionado?sede=beta", {
+    title: "Relacionado | Maderera San Judas Tadeo", canonical: "/producto/relacionado",
+  });
+  await assertSeoMetadata("/producto/sjt-test?sede=beta", {
+    title: "SJT sintético | Maderera San Judas Tadeo", canonical: "/producto/sjt-test",
+    image: "/images/logo_maderera_san_judas_tadeo.png",
+  });
+  await assertSeoMetadata("/sedes/sjt-test", {
+    title: "Sede Sede sintética | Maderera San Judas Tadeo", canonical: "/sedes/sjt-test",
+  });
+  await assertSeoMetadata("/sedes?sede=missing", {
+    title: "Nuestras sedes | Maderera San Judas Tadeo", canonical: "/sedes",
+  });
+  const futureMeta = await assertSeoMetadata("/sedes/futura", {
+    title: "Sede Futura (Próximamente) | Maderera San Judas Tadeo",
+    canonical: "/sedes/futura", noindex: true,
+  });
+  assert.match(futureMeta.robots ?? "", /follow/);
+  const inactiveResponse = await fetch(origin + "/sedes/oculta", { redirect: "manual" });
+  assert.equal(inactiveResponse.status, 404);
+  const missingResponse = await fetch(origin + "/sedes/no-existe-seo", { redirect: "manual" });
+  assert.equal(missingResponse.status, 404);
+  const adminLoginResponse = await fetch(origin + "/admin/login");
+  assert.equal(adminLoginResponse.status, 200);
+  assert.match(await adminLoginResponse.text(), /name="robots" content="noindex, nofollow"/);
+  console.log("F522_SEO_METADATA_SITEMAP_ROBOTS_OK");
+
   const capture = async (name, path, width, height, fixtureState) => {
     if (!captureDir) return;
     mkdirSync(captureDir, { recursive: true, mode: 0o700 });
@@ -511,6 +628,71 @@ try {
     await waitFor('location.pathname === "/admin/productos" && !!document.querySelector("table")', "panel");
   }
   await login(adminEmail, adminPassword, "/admin/login?callbackUrl=" + encodeURIComponent("https://example.invalid/admin"));
+  const transitionDb = new DatabaseSync(dbPath);
+  try {
+    const futureBranch = transitionDb.prepare("SELECT id, activa, esProximamente FROM sedes WHERE slug='futura'").get();
+    assert.equal(futureBranch?.id, "futura");
+    assert.equal(futureBranch?.activa, 1);
+    assert.equal(futureBranch?.esProximamente, 1);
+    const changeFutureStatus = async ({ from, to, marker }) => {
+      const current = transitionDb.prepare("SELECT activa, esProximamente FROM sedes WHERE id='futura'").get();
+      assert.equal(current?.activa === 1, from.active);
+      assert.equal(current?.esProximamente === 1, from.upcoming);
+      await goto("/admin/sedes");
+      await evaluate(`(()=>{const row=[...document.querySelectorAll('tr')].find(tr=>tr.textContent.includes('Futura'));if(!row)throw new Error('futura missing from admin list');row.querySelector('a[aria-label^="Editar"]').click()})()`);
+      await waitFor('location.pathname.startsWith("/admin/sedes/")', "edit synthetic future branch");
+      const formState = await evaluate(`(()=>{const checked=(fragment)=>[...document.querySelectorAll('label')].find(label=>label.textContent.includes(fragment))?.querySelector('input[type=checkbox]')?.checked??null;return {upcoming:checked('Sede en apertura próxima'),active:checked('Sede activa en el sitio')}})()`);
+      assert.deepEqual(formState, from);
+      await evaluate(`(()=>{const toggle=(fragment,wanted)=>{const input=[...document.querySelectorAll('label')].find(label=>label.textContent.includes(fragment))?.querySelector('input[type=checkbox]');if(!input)throw new Error('missing checkbox '+fragment);if(input.checked!==wanted)input.click()};toggle('Sede en apertura próxima',${JSON.stringify(to.upcoming)});toggle('Sede activa en el sitio',${JSON.stringify(to.activa)})})()`);
+      await clickSel('button[type="submit"]');
+      await waitFor('location.pathname==="/admin/sedes"', "future branch status saved");
+      const persisted = transitionDb.prepare("SELECT activa, esProximamente FROM sedes WHERE id='futura'").get();
+      assert.equal(persisted?.activa === 1, to.activa);
+      assert.equal(persisted?.esProximamente === 1, to.upcoming);
+      const pageResponse = await fetch(origin + "/sedes/futura", { redirect: "manual" });
+      assert.equal(pageResponse.status, to.activa ? 200 : 404);
+      if (to.activa) {
+        await assertSeoMetadata("/sedes/futura", to.upcoming ? {
+          title: "Sede Futura (Próximamente) | Maderera San Judas Tadeo",
+          canonical: "/sedes/futura", noindex: true,
+        } : {
+          title: "Sede Futura | Maderera San Judas Tadeo", canonical: "/sedes/futura",
+        });
+      } else {
+        const inactiveHtml = await pageResponse.text();
+        assert.match(inactiveHtml, /name="robots" content="noindex/);
+      }
+      const refreshedSitemapResponse = await fetch(origin + "/sitemap.xml");
+      const refreshedSitemap = await refreshedSitemapResponse.text();
+      const sitemapLocations = [...refreshedSitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]);
+      const locationCount = sitemapLocations.filter(url => url === origin + "/sedes/futura").length;
+      const expectedSitemapPresence = to.activa && !to.upcoming;
+      console.log("F522_SITEMAP_HTTP_OBSERVATION", JSON.stringify({
+        phase: marker,
+        status: refreshedSitemapResponse.status,
+        cacheControl: refreshedSitemapResponse.headers.get("cache-control"),
+        age: refreshedSitemapResponse.headers.get("age"),
+        xCache: refreshedSitemapResponse.headers.get("x-cache"),
+        persisted: to,
+        pageStatus: pageResponse.status,
+        containsTransitionedSede: locationCount === 1,
+      }));
+      assert.equal(refreshedSitemapResponse.status, 200);
+      assert.equal(locationCount, expectedSitemapPresence ? 1 : 0,
+        "la invalidación del sitemap sigue el estado operativo persistido");
+      assert.equal(new Set(sitemapLocations).size, sitemapLocations.length);
+      console.log(marker);
+    };
+    await changeFutureStatus({ from: { upcoming: true, active: true }, to: { upcoming: false, activa: true }, marker: "F522_SITEMAP_UPCOMING_TO_OPERATIVE_OK" });
+    await changeFutureStatus({ from: { upcoming: false, active: true }, to: { upcoming: true, activa: true }, marker: "F522_SITEMAP_OPERATIVE_TO_UPCOMING_OK" });
+    await changeFutureStatus({ from: { upcoming: true, active: true }, to: { upcoming: false, activa: true }, marker: "F522_SITEMAP_TRANSITION_SETUP_OK" });
+    await changeFutureStatus({ from: { upcoming: false, active: true }, to: { upcoming: false, activa: false }, marker: "F522_SITEMAP_OPERATIVE_TO_INACTIVE_OK" });
+    await changeFutureStatus({ from: { upcoming: false, active: false }, to: { upcoming: false, activa: true }, marker: "F522_SITEMAP_INACTIVE_TO_OPERATIVE_OK" });
+    await changeFutureStatus({ from: { upcoming: false, active: true }, to: { upcoming: true, activa: true }, marker: "F522_SITEMAP_FIXTURE_RESTORED_OK" });
+  } finally {
+    transitionDb.close();
+  }
+  console.log("F522_SITEMAP_DYNAMIC_RESOURCE_CONSISTENCY_OK");
   await goto("/admin/productos/nuevo");
   console.log("F51_CONTRAST_ADMIN_PRODUCT_FORM", JSON.stringify(await contrastSnapshot(["#admin-main h1", "form label", "form input", "form select", "form button[type='submit']", "form p.text-error"])));
   for (const [width, height] of [[320, 568], [768, 1024]]) {

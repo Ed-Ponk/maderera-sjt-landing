@@ -45,6 +45,7 @@ describe("Contratos Zod", () => {
 
 describe("Server Actions y SQLite sintética", () => {
   let invalidations = 0;
+  const revalidationCalls: Array<{ path: string; type: string | undefined }> = [];
   let failRevalidation = false;
   let version: unknown = 1;
   let sessionId: string | undefined;
@@ -78,7 +79,11 @@ describe("Server Actions y SQLite sintética", () => {
     substitute("../src/admin/auth/auth", {
       auth: async () => { if (authFailure) throw new Error("synthetic auth outage"); return sessionId ? { user: { id: sessionId, sessionVersion: version, rol: "ADMIN" } } : null; },
     });
-    substitute("next/cache", { revalidatePath: () => { invalidations++; if (failRevalidation) throw new Error("fixture cache failure"); } });
+    substitute("next/cache", { revalidatePath: (path: string, type?: string) => {
+      invalidations++;
+      revalidationCalls.push({ path, type });
+      if (failRevalidation) throw new Error("fixture cache failure");
+    } });
     ({ prisma } = await import("../src/shared/lib/prisma"));
     const { publishImage } = await import("../src/admin/lib/images");
     const sharp = (await import("sharp")).default;
@@ -236,7 +241,12 @@ describe("Server Actions y SQLite sintética", () => {
         create: () => prisma.sede.create({ data: { nombre: "Carrera sede", slug: "carrera-sede", telefono: "", direccion: "fixture" } }),
         remove: (id: string) => branches.deleteSede(id),
         count: (id: string) => prisma.sede.count({ where: { id } }),
-        invalidationsPerSuccess: 2,
+        invalidationsPerSuccess: 3,
+        expectedRevalidations: [
+          { path: "/sedes", type: undefined },
+          { path: "/sitemap.xml", type: undefined },
+          { path: "/", type: "layout" },
+        ],
       },
       {
         name: "contacto",
@@ -264,6 +274,7 @@ describe("Server Actions y SQLite sintética", () => {
     for (const scenario of cases) {
       const row = await scenario.create();
       const before = invalidations;
+      const callsBefore = revalidationCalls.length;
       const results = await Promise.all([scenario.remove(row.id), scenario.remove(row.id)]);
       assert.equal(results.filter(result => result.ok).length, 1, scenario.name);
       assert.equal(results.filter(result => !result.ok).length, 1, scenario.name);
@@ -271,6 +282,16 @@ describe("Server Actions y SQLite sintética", () => {
       assert.match(rejected.message ?? "", /ya no existe|eliminado previamente|usuario no encontrado/i, scenario.name);
       assert.equal(await scenario.count(row.id), 0, scenario.name);
       assert.equal(invalidations - before, scenario.invalidationsPerSuccess, scenario.name);
+      if (scenario.expectedRevalidations) {
+        const sortCalls = (calls: Array<{ path: string; type: string | undefined }>) => calls
+          .map(({ path, type }) => ({ path, type }))
+          .sort((a, b) => `${a.path}\0${a.type ?? ""}`.localeCompare(`${b.path}\0${b.type ?? ""}`));
+        assert.deepEqual(
+          sortCalls(revalidationCalls.slice(callsBefore)),
+          sortCalls(scenario.expectedRevalidations),
+          scenario.name + " revalidation paths and types",
+        );
+      }
       assert.equal(await prisma.usuario.count({ where: { id: "editor", rol: "ADMIN", activo: true } }), 1);
     }
     console.log("CONCURRENT_DELETE_MODULES_OK");

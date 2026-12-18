@@ -86,7 +86,8 @@ def copy_sources(app):
               "tests/usuarios.test.ts", "tests/fixtures.mjs", "scripts/verify-phase1.py", "tests/contracts.test.ts",
               "tests/url-policy.test.ts", "tests/request-origin.test.ts", "tests/fixtures/next-font-mock.cjs",
               "tests/fixtures/block-external-network.cjs",
-              "public/images/logo_maderera_san_judas_tadeo.png"]
+              "public/images/logo_maderera_san_judas_tadeo.png",
+              "public/images/maderera-san-judas-og.png", "src/shared/lib/seo-metadata.ts"]
     # Incluye fuentes nuevas durante la validación previa al commit.
     files = sorted(set(files + [
         "src/admin/lib/image-input.ts", "src/admin/lib/image-reference.ts", "src/admin/lib/image-processing.ts",

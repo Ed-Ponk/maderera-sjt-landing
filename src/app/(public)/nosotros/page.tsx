@@ -12,27 +12,13 @@ import { getContentImages } from "@/admin/content/content";
 import { isExternalImage } from "@/admin/lib/image-reference";
 import { publicDisplayImage } from "@/shared/lib/public-image";
 import { CorporateComposition } from "@/shared/components/visual/CorporateComposition";
+import { pageMetadata } from "@/shared/lib/seo-metadata";
 
-export const metadata: Metadata = {
-  title: "Nosotros y Servicios | Maderera San Judas Tadeo",
-  description:
-    "Conoce nuestra historia, valores y servicios de valor añadido. Somos el referente regional en maderas nacionales e importadas en el norte del Perú.",
-  openGraph: {
-    title: "Nosotros y Servicios | Maderera San Judas Tadeo",
-    description:
-      "Forjando calidad, construyendo confianza. Desde el corazón del bosque hasta su proyecto.",
-    url: "/nosotros",
-    siteName: "Maderera San Judas Tadeo",
-    locale: "es_PE",
-    type: "website",
-    images: [
-      {
-        url: "https://images.unsplash.com/photo-1504307651254-35680f356dfd?w=1200&q=80",
-        alt: "Aserradero Maderera San Judas Tadeo",
-      },
-    ],
-  },
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Nosotros | Maderera San Judas Tadeo",
+  description: "Conoce Maderera San Judas Tadeo, nuestros productos y canales de atención comercial.",
+  path: "/nosotros",
+});
 
 const VALUES = [
   {

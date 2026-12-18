@@ -1,5 +1,5 @@
-import { displayImage } from "@/admin/lib/image-reference";
 import { notFound } from "next/navigation";
+import { displayImage } from "@/admin/lib/image-reference";
 import Image from "next/image";
 import { BranchLink as Link } from "@/shared/components/Commercial";
 import { Suspense } from "react";
@@ -10,7 +10,6 @@ import { SedeSelector } from "@/sedes/components/SedeSelector";
 import { RelatedProducts } from "@/catalogo/components/RelatedProducts";
 import { publicDirectory, inventorySelect } from "@/shared/lib/directory";
 import { toAbsoluteUrl } from "@/shared/lib/site-url";
-import { buildProductTitle } from "@/shared/lib/seo";
 import { JsonLd } from "@/shared/components/JsonLd";
 import { MeasureTape } from "@/shared/components/visual/MeasureTape";
 import { ChevronRight, ArrowLeft } from "lucide-react";
@@ -18,6 +17,7 @@ import type { Metadata } from "next";
 import { isExternalImage } from "@/admin/lib/image-reference";
 import { publicDisplayImage } from "@/shared/lib/public-image";
 import { MaterialIllustration } from "@/shared/components/visual/MaterialIllustration";
+import { pageMetadata } from "@/shared/lib/seo-metadata";
 
 export const revalidate = 300;
 export const dynamicParams = true;
@@ -42,25 +42,15 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   });
 
   if (!producto) {
-    return { title: "Producto no encontrado | Maderera San Judas Tadeo" };
+    return { title: "Producto no encontrado | Maderera San Judas Tadeo", robots: { index: false, follow: true } };
   }
 
-  const title = buildProductTitle(producto.nombre);
-
-  return {
-    title,
-    description: `Consulta precio y disponibilidad de ${producto.nombre} (${producto.medidasDisplay || "Medidas personalizadas"}). Venta directa y despacho a Talara, Paita y Chiclayo.`,
-    alternates: { canonical: `/producto/${producto.slug}` },
-    openGraph: {
-      title,
-      description: `Consulta precio y disponibilidad de ${producto.nombre} (${producto.medidasDisplay || "Medidas personalizadas"}). Venta directa y despacho a Talara, Paita y Chiclayo.`,
-      url: `/producto/${producto.slug}`,
-      siteName: "Maderera San Judas Tadeo",
-      locale: "es_PE",
-      type: "website",
-      images: displayImage(producto.imagenUrl, "productos") ? [{ url: toAbsoluteUrl(displayImage(producto.imagenUrl, "productos")), alt: producto.nombre }] : [],
-    },
-  };
+  return pageMetadata({
+    title: `${producto.nombre} | Maderera San Judas Tadeo`,
+    description: `Consulta las características publicadas de ${producto.nombre} y su disponibilidad declarativa por sede.`,
+    path: `/producto/${producto.slug}`,
+    image: publicDisplayImage(producto.imagenUrl, "productos") || undefined,
+  });
 }
 
 export default async function ProductDetailPage({ params }: ProductPageProps) {
