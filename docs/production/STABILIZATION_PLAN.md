@@ -575,3 +575,26 @@ La evidencia de esta intervención —snapshot, diffs, comandos, logs, códigos 
 La huella funcional acumulada del candidato es `e8306fee03cf19c8727799b237372bfae7efc93bae1fcca98036909082927931`, calculada con el inventario exacto de 31 rutas: las 23 rutas funcionales previas y ocho archivos nuevos para esta etapa (módulo de contenido editable, tres pruebas/fixtures y cuatro módulos de ilustración o filtrado de referencias). El inventario y hashes individuales están en el manifiesto privado `functional-fingerprint-final.json`; no se compara esta huella con la anterior de 23 rutas como si cubriera el mismo conjunto.
 
 F5-ACC-01, F5-ACC-02, F5-ACC-03, F5-ACC-08 y F5-ACC-09 permanecen **PASS local** dentro de la cobertura declarada; F5-ACC-04 continúa **PARTIAL**, sin certificación WCAG completa ni lector de pantalla. F5-ACC-05 y F5-ACC-06 quedan para 5.2.2/5.2.3 y F5-ACC-07 para 5.2.4. C19, C26 y C39 siguen **PARTIAL**; React #418 no se declara resuelto. NAP, metadata/Open Graph, indexación, sitemap, datos estructurados y rastreo siguen pendientes. Fase 5.2.2–5.2.5 y 5.3 no se inician aquí; Producción permanece **NO-GO**.
+
+
+## Fase 5.2.2 — SEO técnico, cierre condicionado (2026-12-18)
+
+Se implementaron y verificaron localmente metadata por ruta, canonicals sobre el origen canónico HTTPS configurado, Open Graph/Twitter con el recurso gráfico corporativo local, robots y sitemap. El sitemap conserva revalidación de cinco minutos y una invalidación puntual posterior a la escritura confirmada de sede; una solicitud HTTP nueva refleja el estado persistido sin reiniciar el servidor. Las sedes operativas se incluyen; las próximas conservan ficha `noindex, follow` y se excluyen; las inactivas e inexistentes no se publican. `lastModified` solo se emite cuando hay un timestamp persistido pertinente. Robots permite rastrear imágenes públicas válidas sin alterar sus controles de entrega. ADR-030 y ADR-031 quedan implementados y verificados localmente; esto no acredita indexación ni rastreo externos.
+
+El gate incluyó cuatro transiciones sintéticas de sede, restauración de fixtures, sitemap y metadata/robots, además de 74 pruebas principales, 2 HTTP Origin y smokes con `QUOTATIONS_ENABLED=false` y `true`. La suite reveló que el contrato instrumental de eliminaciones concurrentes contaba invalidaciones como si fueran éxitos: una eliminación de sede válida invalida `/sedes`, `/sitemap.xml` y `/` (tipo `layout`), mientras la eliminación duplicada se rechaza. Se actualizó únicamente `tests/usuarios.test.ts` para comprobar las tres rutas y tipos sin exigir orden; se conservaron las aserciones de un éxito, un rechazo, eliminación persistida, ADMIN activo e invalidaciones. La comparación A/B y la lectura independiente de SQLite no mostraron regresión productiva, doble escritura ni pérdida de autorización. Es una corrección de expectativa de prueba, no una reparación de condición de carrera.
+
+La verificación definitiva registró tres ejecuciones focalizadas consecutivas de escenarios concurrentes de sede, contacto, red social y usuario, 76/76 pruebas, TypeScript, ESLint, sintaxis y `git diff --check` satisfactorios. Ambos smokes terminaron con código 0 y emitieron sus marcadores aplicables de transiciones, metadata/sitemap/robots, contacto, catálogo, copy e imágenes, hidratación, JSON-LD, CSP, CSRF, E2E, fuentes, guard de red y optimizador. Los resultados corresponden al entorno local sintético, no a bases empresariales ni producción.
+
+| Criterio | Estado local | Alcance |
+|---|---|---|
+| F5-ACC-01 | PASS | Recorridos comerciales preservados en escenarios sintéticos. |
+| F5-ACC-02 | PASS | CTA y canales comerciales existentes preservados. |
+| F5-ACC-03 | PASS dentro de cobertura | Escenarios responsive acreditados; no es cobertura universal. |
+| F5-ACC-04 | PARTIAL | Sin certificación WCAG completa ni evaluación con lector de pantalla. |
+| F5-ACC-05 | PASS local | Metadata, canonical, robots y sitemap comprobados mediante HTTP/HTML sintéticos, incluidas transiciones de sede. |
+| F5-ACC-06 | Pendiente | SEO local y confirmación de datos empresariales en Fase 5.2.3. |
+| F5-ACC-07 | Pendiente | Baseline y optimización en Fase 5.2.4. |
+| F5-ACC-08 | PASS local de regresión actual | Smokes y recorridos actuales pasaron; C26 y React #418 histórico siguen sin resolución causal. |
+| F5-ACC-09 | PASS local | Controles aplicables preservados en regresión sintética; no es certificación productiva. |
+
+F52-SEO-001 y F52-SEO-002 quedan resueltos localmente dentro del alcance probado. F52-SEO-003 queda parcialmente resuelto: Open Graph y rastreo de imágenes se verificaron, pero referencias estructuradas o persistidas que requieran revisión siguen pendientes. F52-CONTENT-001 permanece PARTIAL por contenido empresarial persistido pendiente. F52-LOCAL-001 permanece abierto; F52-PERF-001 y F52-PERF-002 conservan su clasificación original. C19, C26 y C39 continúan PARTIAL. Fase 5.2.3–5.2.5 y 5.3 no se inician; producción permanece NO-GO.
