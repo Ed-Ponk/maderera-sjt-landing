@@ -640,3 +640,23 @@ ADR-032 registra identificadores estables y relación Organization/Store; ADR-03
 | F5-ACC-07 | PENDIENTE | Fase 5.2.4. |
 
 C19, C26 y C39 permanecen PARTIAL; React #418 histórico no se declara resuelto. Dependencias nuevas: 0; migraciones nuevas: 0. No se consultó producción ni servicios externos; la indexación efectiva y la autenticidad de datos empresariales siguen pendientes. Fase 5.2.3.2 no se inicia y Producción permanece **NO-GO**. La evidencia privada de esta intervención está en `/tmp/sjt-f52312/`.
+
+
+## Fase 5.2.3.2.1 — Product, imágenes y relaciones semánticas
+
+Se implementó `productStructuredData` en `src/shared/lib/structured-data.ts` y se integró en la ficha pública. Usa la URL canónica más `#product`, texto público no vacío, categoría visible, imagen principal mediante `publicDisplayImage` y `PropertyValue` únicamente para atributos técnicos visibles y respaldados. Se omiten marca, fabricante, identificadores comerciales, organización relacionada, ofertas, precios, stock, reseñas y valoraciones. No hubo cambios de esquema, dependencias, consultas ni carga de galería. BreadcrumbList quedó preservado. ADR-035–ADR-037 documentan la política.
+
+La cobertura añadida incluye pruebas unitarias del constructor y Chromium sobre tablón, triplay, imagen pública, referencias retiradas/inválidas, datos ausentes, parámetros/cookies de sede y contenido adversarial. La suite final pasó 86/86: 84 pruebas principales y 2 HTTP Origin. TypeScript pasó; ESLint terminó con 0 errores y 5 advertencias existentes. `git diff --check` y validación de sintaxis pasaron. Ambos smokes de producción sintética terminaron con código 0 (`QUOTATIONS_ENABLED=false` y `true`). Una ejecución inicial de smoke false se detuvo por una aserción instrumental que comparaba `visualViewport.width` con el viewport solicitado aun cuando las barras verticales reducían `clientWidth`; se conservó el log y se corrigió esa comparación a la geometría efectiva, sin relajar la aserción de overflow. La repetición controlada pasó.
+
+Se observaron y parsearon bloques JSON-LD reales en Chromium. Los marcadores `F523_PRODUCT_CANONICAL_ID_OK`, `F523_PRODUCT_BUSINESS_FIELDS_OMITTED_OK`, `F523_PRODUCT_VISIBLE_PROPERTIES_OK`, `F523_PRODUCT_PUBLIC_IMAGE_POLICY_OK`, `F523_PRODUCT_BRANCH_INDEPENDENCE_OK`, `F523_PRODUCT_BREADCRUMB_CONSISTENCY_OK`, `F523_PRODUCT_NOT_FOUND_OK` y `F523_PRODUCT_JSONLD_ADVERSARIAL_OK` se emitieron tras sus comprobaciones. `F523_PRODUCT_RESPONSIVE_OK` pasó a 320, 390, 768 y 1440 px sin recorte ni overflow. También se preservaron los marcadores Organization/Store, las cuatro transiciones y los marcadores SEO históricos aplicables.
+
+| Criterio | Estado | Evidencia |
+|---|---|---|
+| PROD-01 a PROD-16 | PASS local | Suite, pruebas del constructor, HTML real parseado por Chromium, identidad canónica, breadcrumbs, imágenes, adversarial, disponibilidad independiente de la elegibilidad, ambos smokes. |
+| LOCAL-01 a LOCAL-16 | PASS preservado | Reutilizado desde Fase 5.2.3.1; smokes actuales volvieron a acreditar Organization, Store y sus transiciones. |
+| REFLOW-01 | PASS preservado | `F523_FOOTER_LONG_ADDRESS_REFLOW_OK`; producto verificado en cuatro viewports. |
+| F5-ACC-05 | PASS local preservado | Fase 5.2.2. |
+| F5-ACC-06 | PENDIENTE | Requiere integración 5.2.3.3 y validación empresarial. |
+| F5-ACC-07 | PENDIENTE | Fase 5.2.4. |
+
+F523-LOCAL-003 queda resuelto localmente en el alcance de imágenes estructuradas de Product junto con Store; F523-LOCAL-004 queda resuelto localmente al omitir atribuciones de marca no respaldadas. F52-CONTENT-001 y F52-SEO-003 permanecen PARTIAL; F52-LOCAL-001 permanece abierto hasta aceptación integrada y revisión empresarial. C19, C26 y C39 permanecen PARTIAL; React #418 no se declara resuelto. No se accedió a datos reales ni servicios externos. Fase 5.2.3.3 y 5.2.4 no iniciadas; Producción continúa NO-GO. Dependencias nuevas: 0; migraciones nuevas: 0. Huella final del inventario funcional histórico de 40 rutas: `a8d23f14514cb39d9baa379858cd853ac7e3574dc889c5de35c3bc73811e8a20`; solo cambiaron las cinco rutas funcionales/de prueba indicadas. Inventario y hashes individuales en `/tmp/sjt-f52321p-MW5tEh/final-40-fingerprint.json`. Evidencia privada adicional en `/tmp/sjt-f52321p-MW5tEh/`.

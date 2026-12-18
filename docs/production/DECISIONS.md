@@ -194,4 +194,16 @@ Los datos estructurados solo incluyen propiedades respaldadas por el modelo y el
 
 ## ADR-034 — Imágenes públicas en datos estructurados
 
-Store solo puede incluir una imagen seleccionada por la política pública existente cuando resulta elegible y apropiada; las referencias conocidas retiradas, referencias inválidas y composiciones decorativas se omiten. La validación técnica de una referencia no certifica su autenticidad empresarial. Se reutiliza la lista exacta existente y no se amplía el bloqueo por hostname. Alcance implementado y verificado para Store en Fase 5.2.3.1; la evaluación de Product, `brand`, fabricante e imágenes de producto queda pendiente de Fase 5.2.3.2.
+Store solo puede incluir una imagen seleccionada por la política pública existente cuando resulta elegible y apropiada; las referencias conocidas retiradas, referencias inválidas y composiciones decorativas se omiten. La validación técnica de una referencia no certifica su autenticidad empresarial. Se reutiliza la lista exacta existente y no se amplía el bloqueo por hostname. Alcance implementado y verificado para Store en Fase 5.2.3.1; Product se evaluó e implementó en Fase 5.2.3.2.1 conforme a ADR-036; su aceptación local no acredita autenticidad empresarial.
+
+## ADR-035 — Identidad canónica y propiedades de Product
+
+Product es una entidad independiente con `@id` formado por la URL canónica de su ficha más `#product`. Se omiten `brand`, `manufacturer` y relaciones empresariales no confirmadas, identificadores comerciales no respaldados y propiedades de oferta. `description` reproduce solo texto persistido público no vacío. Implementado con el constructor tipado de Fase 5.2.3.2.1; revisión empresarial del contenido persistido pendiente.
+
+## ADR-036 — Imágenes estructuradas de Product
+
+`Product.image` deriva únicamente de la imagen principal de la ficha mediante `publicDisplayImage` y el origen canónico. Se excluyen referencias retiradas por la política común, referencias inválidas, logos y la imagen corporativa Open Graph. No se consulta la galería ni se emiten fallbacks gráficos como fotografías. La aceptación técnica de una referencia no acredita su autenticidad. Store mantiene el alcance definido en ADR-034.
+
+## ADR-037 — Propiedades técnicas y alcance comercial de Product
+
+Los atributos estructurados se limitan a valores visibles en la ficha: textos elegibles y dimensiones positivas en milímetros mediante `PropertyValue`; no se reinterpretan unidades ni orientaciones. Se omiten valores vacíos y propiedades que la ficha no presenta. No se emiten ofertas, precios, stock, reseñas ni valoraciones. BreadcrumbList conserva la jerarquía pública existente. Implementado y verificado con datos sintéticos en Fase 5.2.3.2.1.
