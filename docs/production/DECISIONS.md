@@ -182,3 +182,16 @@ Aprobado por el propietario. Una sede activa y operativa puede indexarse e inclu
 ## ADR-031 — Rastreo de imágenes públicas
 
 Aprobado por el propietario. Los rastreadores pueden descubrir imágenes públicas válidas utilizadas por la web. La política de rastreo se implementó en Fase 5.2.2 sin modificar el Route Handler, la validación de rutas o archivos, `O_NOFOLLOW`, descriptores, formatos, límites, permisos, autorización, rate limiting, CSP, CSRF, `remotePatterns` ni controles del optimizador. No se publica el directorio físico, listados, temporales, backups ni contenido privado. Verificación local; no acredita rastreo externo.
+
+
+## ADR-032 — Identificadores semánticos estables de Organization y Store
+
+Organization usa el nombre comercial aprobado, el origen canónico efectivo y el identificador estable `<origen-canonico>/#organization`; se emite en Inicio. Store se emite únicamente para una sede existente, activa y no próxima. Su `@id` deriva de la URL canónica de la ficha con el fragmento `#store`, y `parentOrganization` referencia el `@id` de Organization. Los constructores reciben datos explícitos y no dependen de cookies, cabeceras Host ni sede seleccionada. Sin cambio de esquema. Verificado localmente con fixtures sintéticas; no implica validación empresarial ni indexación externa.
+
+## ADR-033 — Omisión conservadora de datos empresariales no confirmados
+
+Los datos estructurados solo incluyen propiedades respaldadas por el modelo y el contenido público aplicable. En esta etapa se omiten `areaServed`, `telephone`, horarios estructurados y componentes geográficos no confirmados. La dirección persistida no vacía se representa como texto y conserva el valor visible; no se infieren localidad, región, país, código postal o coordenadas. El canal WhatsApp, teléfonos persistidos y horarios visibles siguen intactos en la interfaz y administración. Las propiedades legales, canales de llamada y horarios especiales esperan confirmación empresarial.
+
+## ADR-034 — Imágenes públicas en datos estructurados
+
+Store solo puede incluir una imagen seleccionada por la política pública existente cuando resulta elegible y apropiada; las referencias conocidas retiradas, referencias inválidas y composiciones decorativas se omiten. La validación técnica de una referencia no certifica su autenticidad empresarial. Se reutiliza la lista exacta existente y no se amplía el bloqueo por hostname. Alcance implementado y verificado para Store en Fase 5.2.3.1; la evaluación de Product, `brand`, fabricante e imágenes de producto queda pendiente de Fase 5.2.3.2.

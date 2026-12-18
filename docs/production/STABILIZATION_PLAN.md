@@ -598,3 +598,45 @@ La verificación definitiva registró tres ejecuciones focalizadas consecutivas 
 | F5-ACC-09 | PASS local | Controles aplicables preservados en regresión sintética; no es certificación productiva. |
 
 F52-SEO-001 y F52-SEO-002 quedan resueltos localmente dentro del alcance probado. F52-SEO-003 queda parcialmente resuelto: Open Graph y rastreo de imágenes se verificaron, pero referencias estructuradas o persistidas que requieran revisión siguen pendientes. F52-CONTENT-001 permanece PARTIAL por contenido empresarial persistido pendiente. F52-LOCAL-001 permanece abierto; F52-PERF-001 y F52-PERF-002 conservan su clasificación original. C19, C26 y C39 continúan PARTIAL. Fase 5.2.3–5.2.5 y 5.3 no se inician; producción permanece NO-GO.
+
+
+## Fase 5.2.3.1.2 — cierre local de Organization, Store y reflow (2026-12-18)
+
+Se completó la corrección de Fase 5.2.3.1 autorizada. Organization conserva identidad estable basada en el origen canónico y logo local; Store se limita a sedes activas operativas, relaciona `parentOrganization` por `@id`, usa la URL canónica de la ficha para `@id`, conserva la dirección persistida como texto cuando no está vacía y omite teléfono, horarios estructurados y componentes geográficos no confirmados. Las referencias de imagen para Store se filtran mediante la política pública exacta ya existente. JSON-LD conserva el serializador seguro. Se preservó el modelo, las consultas comerciales, los contactos, el horario visible, el WhatsApp y las políticas SEO de Fase 5.2.2. Se retiró del footer la afirmación no confirmada en el cambio previo y se mantiene el texto neutral aprobado.
+
+**F523-UX-001** identifica el desbordamiento preexistente del enlace de dirección de sede en el footer, activado por una dirección sintética válida con un token largo. La comparación A/B mostró 320/402 px de ancho de documento tanto en HEAD como en el candidato; sustituir temporalmente el texto redujo el ancho a 320 y restaurarlo recuperó 402. No fue una regresión de Organization, Store ni del copy neutral. La corrección localizada permite contraer el hijo flex (`min-w-0`) y dividir secuencias largas en el elemento de dirección (`overflow-wrap:anywhere`). La fixture adversarial no cambió; no se ocultó ni truncó contenido.
+
+La verificación con build de producción, Chromium existente, SQLite sintética, fuentes sintéticas y DPR 1 cubrió Inicio en 320×568, 375×812, 390×844, 768×1024 y 1440×900, navegando de nuevo por ruta y viewport. `document.fonts.status` fue `loaded`; las cinco mediciones mostraron `scrollWidth` del documento igual a `clientWidth`, texto completo y `scrollWidth` de dirección igual a su ancho cliente. El viewport de 768 y 1440 tuvo 15 px de diferencia de scrollbar vertical, conservada en la medición. Se generaron cuatro capturas (320, 390, 768 y 1440) fuera del repositorio y se inspeccionaron visualmente 320, 390, 768 y 1440; los PNG se verificaron además por firma, dimensiones y SHA-256. Esto acredita únicamente los escenarios cubiertos, no toda la aplicación ni conformidad WCAG.
+
+Las transiciones administrativas sintéticas próxima→operativa, operativa→próxima, operativa→inactiva e inactiva→operativa pasaron en ambos modos de cotizador, sin reiniciar el servidor. Lecturas SQLite independientes, ficha HTTP, metadata/canonical, sitemap y objetos JSON-LD coincidieron; las fixtures se restauraron a próxima. Se preservaron `F522_SEO_METADATA_SITEMAP_ROBOTS_OK`, los seis marcadores `F522_SITEMAP_*`, `JSONLD_ADVERSARIAL_SAFE_OK`, `ADMIN_E2E_PASS`, `AUTH_CSRF_REJECTED_OK` en el smoke aplicable, marcadores de imágenes, fuentes, guard de red y CSP. El nuevo `F523_FOOTER_LONG_ADDRESS_REFLOW_OK` se emitió después de las cinco aserciones de contenido y geometría. La suite terminó 81/81 (79 principales y 2 HTTP Origin); TypeScript y `git diff --check` pasaron; ESLint terminó sin errores y conservó cinco advertencias existentes. Ambos smokes sintéticos terminaron con código 0.
+
+Los archivos funcionales afectados respecto del candidato inicial fueron `Footer.tsx`, `tests/admin-e2e.mjs` y `scripts/verify-phase1.py` (propagación opcional del directorio privado de capturas); el resto de las 40 rutas mantuvo sus bytes. Huella inicial: `10b2bba4bc547206c4302fcda9228d71d576ccccd1e3716399b55079cee19416`. Huella final de las mismas 40 rutas: `34b38f7da3e799e83b5cf1376f96ac537b651a4839947dbc96d1f2dc42883984`, método SHA-256 de filas ordenadas `<hash archivo> <ruta relativa>\n`. La matriz de 40 rutas y hashes queda en evidencia privada `/tmp/sjt-f52312/candidate-40-final-fingerprint.json`; no es un artefacto requerido para ejecutar la aplicación.
+
+ADR-032 registra identificadores estables y relación Organization/Store; ADR-033 registra omisión conservadora de propiedades desconocidas; ADR-034 implementa la política de imágenes únicamente para Store y deja Product pendiente. F523-LOCAL-001, F523-LOCAL-002 (inferencia incorrecta), F523-LOCAL-005 y F523-UX-001 quedan resueltos localmente. F523-LOCAL-003 sigue PARTIAL (Product pendiente); F523-LOCAL-004 permanece abierto; F52-CONTENT-001 y F52-SEO-003 siguen PARTIAL. F52-LOCAL-001 permanece abierto hasta completar las etapas posteriores y validar datos empresariales.
+
+| Criterio | Estado | Evidencia local |
+|---|---|---|
+| LOCAL-01 | PASS | Organization con identidad estable y propiedades respaldadas; prueba unitaria y HTML servido. |
+| LOCAL-02 | PASS | Store enlaza `parentOrganization` con el `@id` canónico de Organization. |
+| LOCAL-03 | PASS | Sede próxima accesible sin objeto Store; prueba de ficha y transición dinámica. |
+| LOCAL-04 | PASS | Sede inactiva e inexistente responden 404 y no emiten Store. |
+| LOCAL-05 | PASS | No se infiere localidad/región desde el nombre; address se conserva como texto. |
+| LOCAL-06 | PASS | `telephone` ausente aunque la fixture tenga teléfono; WhatsApp no se reclasifica. |
+| LOCAL-07 | PASS | Contactos compartidos y selección por sede conservados por las pruebas comerciales/E2E. |
+| LOCAL-08 | PASS | Horario visible conservado; no se emiten horarios estructurados aunque exista texto sintético. |
+| LOCAL-09 | PASS | Referencia exacta retirada excluida de Store; prueba de política e imagen. |
+| LOCAL-10 | PASS | `areaServed` y demás propiedades empresariales desconocidas ausentes. |
+| LOCAL-11 | PASS | JSON-LD parseable, texto adversarial preservado y no ejecutado; `JSONLD_ADVERSARIAL_SAFE_OK`. |
+| LOCAL-12 | PASS | Canonical, robots, sitemap y estados ADR-030/ADR-031 preservados en transiciones HTTP. |
+| LOCAL-13 | PASS | Suite y ambos smokes preservan recorridos comerciales, permisos y administración sintética. |
+| LOCAL-14 | PASS | Manifiestos, esquema y cuatro archivos de migración protegidos conservan sus hashes. |
+| LOCAL-15 | PASS | Copy neutral visible y capturas del footer sin solapamiento; no implica evaluación WCAG completa. |
+| LOCAL-16 | PASS | Cuatro transiciones conciliadas entre SQLite, HTTP, canonical, sitemap y Store; fixture restaurada. |
+| REFLOW-01 | PASS en cinco viewports | Texto íntegro, sin clipping ni overflow del documento; mediciones y cuatro capturas privadas. |
+| F5-ACC-03 | PASS local previo, regresión focalizada satisfactoria | No amplía la cobertura histórica ni declara conformidad universal. |
+| F5-ACC-04 | PARTIAL | Sin lector de pantalla ni evaluación exhaustiva. |
+| F5-ACC-05 | PASS local preservado | Política técnica de Fase 5.2.2 no modificada. |
+| F5-ACC-06 | PENDIENTE | Productos/datos locales y validación empresarial quedan para Fases 5.2.3.2–5.2.3.3. |
+| F5-ACC-07 | PENDIENTE | Fase 5.2.4. |
+
+C19, C26 y C39 permanecen PARTIAL; React #418 histórico no se declara resuelto. Dependencias nuevas: 0; migraciones nuevas: 0. No se consultó producción ni servicios externos; la indexación efectiva y la autenticidad de datos empresariales siguen pendientes. Fase 5.2.3.2 no se inicia y Producción permanece **NO-GO**. La evidencia privada de esta intervención está en `/tmp/sjt-f52312/`.
