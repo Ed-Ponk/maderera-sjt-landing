@@ -1,5 +1,14 @@
 export const CATALOG_PAGE_SIZE = 24;
 
+export function storedSqliteBoolean(storageType: unknown, value: unknown): boolean {
+  if (storageType !== "integer" || typeof value !== "bigint") {
+    throw new Error("Invalid catalog boolean storage");
+  }
+  if (value === BigInt(1)) return true;
+  if (value === BigInt(0)) return false;
+  throw new Error("Invalid catalog boolean value");
+}
+
 export type CatalogSearchValue = string | string[] | undefined;
 
 export interface CatalogSearchParams {

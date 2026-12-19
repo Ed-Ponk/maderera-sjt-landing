@@ -8,9 +8,25 @@ import {
   hasCatalogFilters,
   pageWindow,
   parseCatalogPage,
+  storedSqliteBoolean,
 } from "../src/shared/lib/catalog-pagination";
 
 describe("paginación del catálogo", () => {
+
+  it("valida booleanos SQLite persistidos sin coerción ni truthiness", () => {
+    assert.equal(storedSqliteBoolean("integer", BigInt(0)), false);
+    assert.equal(storedSqliteBoolean("integer", BigInt(1)), true);
+    for (const value of [BigInt(2), BigInt(-1), BigInt(7)]) {
+      assert.throws(() => storedSqliteBoolean("integer", value), /Invalid catalog boolean value/);
+    }
+    for (const [storage, value] of [
+      ["real", BigInt(1)], ["text", BigInt(1)], ["blob", BigInt(0)], ["null", null],
+      ["integer", null], ["integer", 1], ["integer", 0], ["integer", undefined],
+      [undefined, BigInt(1)], ["integer", Number.NaN], ["integer", Number.POSITIVE_INFINITY],
+    ] as const) {
+      assert.throws(() => storedSqliteBoolean(storage, value));
+    }
+  });
   it("valida page con gramática decimal estricta", () => {
     assert.deepEqual(parseCatalogPage(undefined), { valid: true, page: 1, normalize: false });
     assert.deepEqual(parseCatalogPage("1"), { valid: true, page: 1, normalize: true });

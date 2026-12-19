@@ -1,5 +1,6 @@
 """Pruebas de usuarios y, con --smoke, compilación independiente de SJT."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import sqlite3
 from contextlib import closing
 from html.parser import HTMLParser
@@ -374,6 +375,118 @@ globalThis.fetch = function(input, init) {
             assert_security_headers(response, "POST /api/uploads trusted origin")
         finally:
             conn.close()
+        # Public paginated SQL: exercise exact boundaries against the built server.
+        def catalog_probe(path):
+            conn = HTTPConnection("127.0.0.1", port, timeout=30)
+            try:
+                conn.request("GET", path)
+                response = conn.getresponse()
+                status = response.status
+                body = response.read().decode("utf-8", "replace")
+                page = PageText()
+                page.feed(body)
+                page.close()
+                ids = list(dict.fromkeys(urlsplit(href).path.removeprefix("/producto/") for href in page.links
+                                           if urlsplit(href).path.startswith("/producto/pag-reg-")))
+                return status, body, " ".join(" ".join(page.parts).split()), ids
+            finally:
+                conn.close()
+
+        db = Path(env["SJT_DATA_ROOT"]) / "prod.db"
+        regression_ids = [f"pag-reg-{index:03d}" for index in range(250)]
+        with closing(sqlite3.connect(db)) as catalog_db:
+            catalog_db.execute("PRAGMA foreign_keys=ON")
+            category_id = catalog_db.execute(
+                "SELECT id FROM categorias WHERE slug='maderas-en-tablones'").fetchone()[0]
+            assert catalog_db.execute("SELECT count(*) FROM productos WHERE id LIKE 'pag-reg-%'").fetchone() == (0,)
+            catalog_db.executemany(
+                "INSERT INTO productos (id,nombre,slug,descripcion,imagenUrl,tipoProducto,destacado,tipoMadera,categoriaId,createdAt,updatedAt) "
+                "VALUES (?,?,?,?,?,'MADERA_TABLON',0,NULL,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+                [(pid, f"Paginated regression {index:03d}", pid, "Synthetic pagination regression", "", category_id)
+                 for index, pid in enumerate(regression_ids)],
+            )
+            catalog_db.commit()
+            try:
+                for count in (0, 1, 23, 24, 25, 48, 49, 250):
+                    catalog_db.execute("UPDATE productos SET tipoMadera=NULL WHERE id LIKE 'pag-reg-%'")
+                    catalog_db.executemany("UPDATE productos SET tipoMadera='Regression' WHERE id=?",
+                                           [(pid,) for pid in regression_ids[:count]])
+                    catalog_db.commit()
+                    expected = regression_ids[:count]
+                    pages = (count + 23) // 24
+                    collected = []
+                    for page_number in range(1, max(1, pages) + 1):
+                        path = "/catalogo/maderas-en-tablones?madera=Regression"
+                        if page_number > 1:
+                            path += "&page=" + str(page_number)
+                        status, body, text, ids = catalog_probe(path)
+                        expected_page = expected[(page_number - 1) * 24:page_number * 24]
+                        card_count = body.count("<article ")
+                        assert status == 200 and ids == expected_page and card_count == len(expected_page) and card_count <= 24, (count, page_number, status, ids, card_count)
+                        if count:
+                            assert f"de {count} productos" in text, (count, text)
+                        else:
+                            assert "No se encontraron productos" in text and "Paginación del catálogo" not in body
+                            assert "1–0" not in text and "Página 1 de 0" not in text
+                        collected.extend(ids)
+                    assert collected == expected and len(set(collected)) == count, count
+                    beyond = "/catalogo/maderas-en-tablones?madera=Regression&page=" + str(max(1, pages) + 1)
+                    status, _, _, ids = catalog_probe(beyond)
+                    assert status == 404 and not ids, (count, status, ids)
+                print("F524_HTTP_CARDINALITIES_OK", flush=True)
+
+                # The definitive smoke exercises the versioned candidate at
+                # the approved concurrency ceiling using the same synthetic DB.
+                if env["QUOTATIONS_ENABLED"] == "false":
+                    concurrency_results = []
+
+                    def concurrent_round(request_id, path, expected_cards):
+                        started = time.monotonic()
+                        status, response_body, _, ids = catalog_probe(path)
+                        duration_ms = (time.monotonic() - started) * 1000
+                        card_count = response_body.count("<article ")
+                        return {"id": request_id, "status": status, "duration_ms": round(duration_ms, 3),
+                                "cards": card_count, "unique_ids": len(set(ids)),
+                                "ok": status == 200 and card_count == expected_cards and len(ids) == expected_cards}
+
+                    def exercise_concurrency(label, concurrency, expected_cards):
+                        path = "/catalogo/maderas-en-tablones?madera=Regression"
+                        with ThreadPoolExecutor(max_workers=concurrency) as pool:
+                            for block in range(3):
+                                for round_number in range(10):
+                                    futures = [pool.submit(concurrent_round,
+                                                           f"{label}-c{concurrency}-b{block}-r{round_number}-n{index}",
+                                                           path, expected_cards)
+                                               for index in range(concurrency)]
+                                    concurrency_results.extend(future.result() for future in futures)
+
+                    for concurrency in (1, 3, 5):
+                        exercise_concurrency("large", concurrency, 24)
+                    catalog_db.execute("UPDATE productos SET tipoMadera=NULL WHERE id LIKE 'pag-reg-%'")
+                    catalog_db.executemany("UPDATE productos SET tipoMadera='Regression' WHERE id=?",
+                                           [(pid,) for pid in regression_ids[:10]])
+                    catalog_db.commit()
+                    exercise_concurrency("small", 5, 10)
+                    failures = [result for result in concurrency_results if not result["ok"]]
+                    print("F524_CONCURRENCY_RESULTS " + __import__("json").dumps(
+                        {"count": len(concurrency_results), "passed": len(concurrency_results) - len(failures),
+                         "failed": failures, "samples": concurrency_results}, separators=(",", ":")), flush=True)
+                    assert len(concurrency_results) == 420 and not failures
+                    print("F524_CANDIDATE_CONCURRENCY_420_OK", flush=True)
+
+                # Corrupt BOOLEAN value must fail closed over HTTP; restore immediately.
+                catalog_db.execute("UPDATE productos SET destacado=2 WHERE id=?", (regression_ids[0],))
+                catalog_db.commit()
+                status, body, _, _ = catalog_probe("/catalogo/maderas-en-tablones?madera=Regression")
+                assert status == 500 and "Invalid catalog boolean" not in body and "SELECT " not in body.upper()
+                catalog_db.execute("UPDATE productos SET destacado=0 WHERE id=?", (regression_ids[0],))
+                catalog_db.commit()
+                status, _, _, _ = catalog_probe("/catalogo/maderas-en-tablones?madera=Regression")
+                assert status == 200
+                print("F524_BOOLEAN_RUNTIME_OK", flush=True)
+            finally:
+                catalog_db.execute("DELETE FROM productos WHERE id LIKE 'pag-reg-%'")
+                catalog_db.commit()
         print("HTTP_SECURITY_HEADERS_OK ORIGIN_HTTP_REJECTIONS_OK", flush=True)
         # Empty wood means no filter; a syntactically valid unknown value must
         # stay an exact filter and return zero products, never broaden results.
