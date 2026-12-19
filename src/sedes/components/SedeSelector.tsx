@@ -9,17 +9,26 @@ import { SedeOption } from "@/shared/lib/types";
 interface SedeSelectorProps {
   sedes: SedeOption[];
   withLabel?: boolean;
+  catalogContext?: boolean;
 }
 
-export function SedeSelector({ sedes, withLabel = false }: SedeSelectorProps) {
+export function SedeSelector({ sedes, withLabel = false, catalogContext = false }: SedeSelectorProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { selected } = useCommercial();
   const handleChange = (newSlug: string) => {
-    const params = new URLSearchParams(searchParams.toString());
+    const params = catalogContext ? new URLSearchParams() : new URLSearchParams(searchParams.toString());
+    if (catalogContext) {
+      for (const key of ["madera", "espesorMin", "espesorMax", "anchoMin", "anchoMax", "largoMin", "largoMax"]) {
+        const value = searchParams.get(key);
+        if (value) params.set(key, value);
+      }
+    }
+    if (catalogContext) params.delete("page");
     params.set("sede", newSlug);
-    router.push(`${pathname}?${params.toString()}`);
+    const query = params.toString();
+    router.push(query ? `${pathname}?${query}` : pathname);
   };
 
   return (

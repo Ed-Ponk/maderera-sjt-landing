@@ -28,7 +28,11 @@ export function ProductFilters({ maderasDisponibles }: ProductFiltersProps) {
   }, [searchParams]);
 
   const applyFilters = (newMadera?: string, newEspMin?: string, newEspMax?: string) => {
-    const params = new URLSearchParams(searchParams.toString());
+    const params = new URLSearchParams();
+    for (const key of ["sede", "madera", "espesorMin", "espesorMax", "anchoMin", "anchoMax", "largoMin", "largoMax"]) {
+      const value = searchParams.get(key);
+      if (value) params.set(key, value);
+    }
 
     const finalMadera = newMadera !== undefined ? newMadera : madera;
     const finalEspMin = newEspMin !== undefined ? newEspMin : espesorMin;
@@ -43,18 +47,26 @@ export function ProductFilters({ maderasDisponibles }: ProductFiltersProps) {
     if (finalEspMax) params.set("espesorMax", finalEspMax);
     else params.delete("espesorMax");
 
-    router.push(`${pathname}?${params.toString()}`);
+    params.delete("page");
+
+    const query = params.toString();
+    router.push(query ? `${pathname}?${query}` : pathname);
   };
 
   const handleReset = () => {
     setMadera("");
     setEspesorMin("");
     setEspesorMax("");
-    const params = new URLSearchParams(searchParams.toString());
-    params.delete("madera");
-    params.delete("espesorMin");
-    params.delete("espesorMax");
-    router.push(`${pathname}?${params.toString()}`);
+    const params = new URLSearchParams();
+    const sede = searchParams.get("sede");
+    if (sede) params.set("sede", sede);
+    for (const key of ["anchoMin", "anchoMax", "largoMin", "largoMax"]) {
+      const value = searchParams.get(key);
+      if (value) params.set(key, value);
+    }
+    params.delete("page");
+    const query = params.toString();
+    router.push(query ? `${pathname}?${query}` : pathname);
   };
 
   const inputCls =

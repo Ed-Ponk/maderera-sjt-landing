@@ -72,7 +72,7 @@ def initialize(app, root, env):
 def users(app, root, env):
     initialize(app, root, env)
     run(["node", "--import", "tsx",
-        "--test", "--test-isolation=none", "tests/usuarios.test.ts", "tests/commercial.test.ts", "tests/abuse.test.ts", "tests/images.test.ts", "tests/contracts.test.ts", "tests/url-policy.test.ts", "tests/structured-data.test.ts"], app, env)
+        "--test", "--test-isolation=none", "tests/usuarios.test.ts", "tests/commercial.test.ts", "tests/abuse.test.ts", "tests/images.test.ts", "tests/contracts.test.ts", "tests/url-policy.test.ts", "tests/structured-data.test.ts", "tests/catalog-pagination.test.ts"], app, env)
     run(["node", "--import", "tsx", "--test", "--test-isolation=none", "tests/request-origin.test.ts"], app, env)
 
 
@@ -84,11 +84,11 @@ def copy_sources(app):
               "prisma/seed.ts", "next-env.d.ts", "next.config.ts", "postcss.config.mjs",
               "tailwind.config.ts", "eslint.config.mjs", "scripts/backup.ts",
               "tests/usuarios.test.ts", "tests/fixtures.mjs", "scripts/verify-phase1.py", "tests/contracts.test.ts",
-              "tests/url-policy.test.ts", "tests/structured-data.test.ts", "tests/request-origin.test.ts", "tests/fixtures/next-font-mock.cjs",
+              "tests/url-policy.test.ts", "tests/structured-data.test.ts", "tests/catalog-pagination.test.ts", "tests/request-origin.test.ts", "tests/fixtures/next-font-mock.cjs",
               "tests/fixtures/block-external-network.cjs",
               "public/images/logo_maderera_san_judas_tadeo.png",
               "public/images/maderera-san-judas-og.png", "src/shared/lib/seo-metadata.ts",
-              "src/shared/lib/structured-data.ts"]
+        "src/shared/lib/structured-data.ts", "src/shared/lib/catalog-pagination.ts", "src/catalogo/components/CatalogPagination.tsx"]
     # Incluye fuentes nuevas durante la validación previa al commit.
     files = sorted(set(files + [
         "src/admin/lib/image-input.ts", "src/admin/lib/image-reference.ts", "src/admin/lib/image-processing.ts",

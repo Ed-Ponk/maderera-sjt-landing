@@ -288,7 +288,7 @@ try {
     title: "Nosotros | Maderera San Judas Tadeo", canonical: "/nosotros",
   });
   await assertSeoMetadata("/catalogo/maderas-en-tablones?madera=Pino", {
-    title: "Prueba | Maderera San Judas Tadeo", canonical: "/catalogo/maderas-en-tablones",
+    title: "Prueba | Maderera San Judas Tadeo", canonical: "/catalogo/maderas-en-tablones?madera=Pino", noindex: true,
   });
   await assertSeoMetadata("/producto/relacionado?sede=beta", {
     title: "Relacionado | Maderera San Judas Tadeo", canonical: "/producto/relacionado",
@@ -1251,6 +1251,258 @@ try {
   }
   await call("Network.deleteCookies", { name: "sjt-sede-v1", url: origin });
   console.log("F51_NOSOTROS_CONTACT_CHANNEL_OK");
+
+  // Server pagination is exercised with disposable rows and exact cleanup.
+  const paginationCategory = db.prepare("SELECT id FROM categorias WHERE slug='maderas-en-tablones'").get();
+  assert.ok(paginationCategory, "synthetic pagination category exists");
+  const paginationCount = db.prepare("SELECT count(*) AS count FROM productos WHERE categoriaId=?").get(paginationCategory.id).count;
+    let filteredPaginationCount = 0;
+  const paginationIds = Array.from({ length: Math.max(0, 50 - paginationCount) }, (_, index) => `pag-e2e-${String(index + 1).padStart(3, "0")}`);
+  const insertPaginationProduct = db.prepare(`INSERT INTO productos
+    (id,nombre,slug,descripcion,tipoProducto,categoriaId,imagenUrl,tipoMadera,espesorMm,createdAt,updatedAt)
+    VALUES(?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`);
+  try {
+    db.exec("BEGIN IMMEDIATE");
+    paginationIds.forEach((id, index) => insertPaginationProduct.run(
+      id, `Pino paginación ${String(index + 1).padStart(3, "0")}`, id,
+      "Producto sintético de paginación", "MADERA_TABLON", paginationCategory.id, "", "Pino", 25,
+    ));
+    db.exec("COMMIT");
+    filteredPaginationCount = db.prepare("SELECT count(*) AS count FROM productos WHERE categoriaId=? AND tipoMadera='Pino'").get(paginationCategory.id).count;
+    const rawPageOne = await fetch(origin + "/catalogo/maderas-en-tablones?page=1&sede=sede-uno", { redirect: "manual" });
+    assert.equal(rawPageOne.status, 308, "page=1 se normaliza mediante redirect permanente interno");
+    const pageOneLocation = new URL(rawPageOne.headers.get("location"), origin);
+    assert.equal(pageOneLocation.origin, origin);
+    assert.equal(pageOneLocation.searchParams.has("page"), false);
+    assert.equal(pageOneLocation.searchParams.get("sede"), "sede-uno");
+    for (const [suffix, expectedStatus] of [["?page=0", 404], ["?page=-1", 404], ["?page=1.5", 404], ["?page=02", 404], ["?page=2&page=3", 404], ["?page=9007199254740991", 404], ["?page=4", 404]]) {
+      const response = await fetch(origin + "/catalogo/maderas-en-tablones" + suffix, { redirect: "manual" });
+      assert.equal(response.status, expectedStatus, `invalid or out-of-range pagination ${suffix}`);
+    }
+    const pageTwoResponse = await fetch(origin + "/catalogo/maderas-en-tablones?page=2", { redirect: "manual" });
+    assert.equal(pageTwoResponse.status, 200);
+    const pageTwoHtml = await pageTwoResponse.text();
+    assert.match(pageTwoHtml, new RegExp(`<link rel="canonical" href="${origin}/catalogo/maderas-en-tablones\\?page=2"`));
+    assert.match(pageTwoHtml, /name="robots" content="index, follow"/);
+    const filteredResponse = await fetch(origin + "/catalogo/maderas-en-tablones?madera=Pino&page=2", { redirect: "manual" });
+    assert.equal(filteredResponse.status, 200);
+    const filteredHtml = await filteredResponse.text();
+    assert.match(filteredHtml, new RegExp(`<link rel="canonical" href="${origin}/catalogo/maderas-en-tablones\\?madera=Pino&amp;page=2"`));
+    assert.match(filteredHtml, /name="robots" content="noindex, follow"/);
+    const hostileCanonical = await fetch(origin + "/catalogo/maderas-en-tablones?page=2", {
+      redirect: "manual", headers: { "X-Forwarded-Host": "attacker.invalid" },
+    });
+    assert.equal(hostileCanonical.status, 200);
+    assert.ok((await hostileCanonical.text()).includes(`<link rel="canonical" href="${origin}/catalogo/maderas-en-tablones?page=2"`));
+    console.log("F524_PAGINATION_ADVERSARIAL_OK");
+    await call("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true, screenWidth: 390, screenHeight: 844 });
+    await goto("/catalogo/maderas-en-tablones?sede=sede-uno");
+    const firstPageState = await evaluate(`(()=>{const nav=document.querySelector('nav[aria-label="Paginación del catálogo"]');return {cards:document.querySelectorAll('main article').length,current:nav?.querySelector('[aria-current="page"]')?.textContent.trim()??null,next:nav?.querySelector('a[rel="next"]')?.getAttribute('href')??null,canonical:document.querySelector('link[rel="canonical"]')?.href??null,robots:document.querySelector('meta[name="robots"]')?.content??null,scrollWidth:document.documentElement.scrollWidth,clientWidth:document.documentElement.clientWidth,products:[...document.querySelectorAll('main article a[href^="/producto/"]')].map(a=>a.getAttribute('href')).filter((value,index,array)=>array.indexOf(value)===index)}})()`);
+    assert.equal(firstPageState.cards, 24);
+    assert.equal(firstPageState.current, "1");
+    assert.match(firstPageState.next, /page=2/);
+    assert.match(firstPageState.next, /sede=sede-uno/);
+    assert.ok(firstPageState.scrollWidth <= firstPageState.clientWidth + 1);
+    await evaluate(`document.querySelector('nav[aria-label="Paginación del catálogo"] a[rel="next"]').click()`);
+    await waitFor(`new URL(location.href).searchParams.get("page")==="2"`, "client pagination to page 2");
+    const secondPageState = await evaluate(`(()=>{const nav=document.querySelector('nav[aria-label="Paginación del catálogo"]');return {cards:document.querySelectorAll('main article').length,current:nav?.querySelector('[aria-current="page"]')?.textContent.trim()??null,previous:nav?.querySelector('a[rel="prev"]')?.getAttribute('href')??null,next:nav?.querySelector('a[rel="next"]')?.getAttribute('href')??null,scrollWidth:document.documentElement.scrollWidth,clientWidth:document.documentElement.clientWidth,products:[...document.querySelectorAll('main article a[href^="/producto/"]')].map(a=>a.getAttribute('href')).filter((value,index,array)=>array.indexOf(value)===index)}})()`);
+    assert.equal(secondPageState.cards, 24);
+    assert.equal(secondPageState.current, "2");
+    assert.ok(secondPageState.previous.includes("page=1") === false, "previous link must normalize first page without page=1");
+    assert.match(secondPageState.next, /page=3/);
+    assert.ok(secondPageState.scrollWidth <= secondPageState.clientWidth + 1);
+    assert.equal(new Set(secondPageState.products).size, 24);
+    const paginationNav = await evaluate(`(()=>{const nav=document.querySelector('nav[aria-label="Paginación del catálogo"]');return {label:nav?.getAttribute('aria-label')??null,active:nav?.querySelector('[aria-current="page"]')?.textContent.trim()??null,next:nav?.querySelector('a[rel="next"]')?.getAttribute('href')??null}})()`);
+    assert.equal(paginationNav.label, "Paginación del catálogo");
+    assert.equal(paginationNav.active, "2");
+    assert.ok(paginationNav.next);
+    const keyboardPaginationMetrics = await evaluate(`(()=>{const nav=document.querySelector('nav[aria-label="Paginación del catálogo"]');const next=nav?.querySelector('a[rel="next"]');const focusable=[...document.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');const targetIndex=focusable.indexOf(next);const previous=focusable[targetIndex-1];previous?.focus();return {targetPresent:targetIndex>=0,focusableCount:focusable.length,targetIndex,previousFocused:document.activeElement===previous}})()`);
+    assert.equal(keyboardPaginationMetrics.targetPresent, true, `next page link missing from the tab order: ${JSON.stringify(keyboardPaginationMetrics)}`);
+    assert.equal(keyboardPaginationMetrics.previousFocused, true, `previous pagination link can receive focus: ${JSON.stringify(keyboardPaginationMetrics)}`);
+    await call("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    await call("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    const nextFocused = await evaluate(`document.activeElement===document.querySelector('nav[aria-label="Paginación del catálogo"] a[rel="next"]')`);
+    assert.equal(nextFocused, true, `next page link is reachable by keyboard: ${JSON.stringify(keyboardPaginationMetrics)}`);
+    assert.ok(await evaluate(`getComputedStyle(document.activeElement).outlineStyle !== "none" || getComputedStyle(document.activeElement).boxShadow !== "none"`), "pagination keyboard focus remains visible");
+    await call("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await call("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await waitFor(`new URL(location.href).searchParams.get("page")==="3"`, "keyboard pagination to last page");
+    assert.equal(await evaluate("document.querySelectorAll('main article').length"), 2);
+    await goto("/catalogo/maderas-en-tablones?page=2&madera=Pino&sede=sede-uno");
+    assert.equal(await evaluate("document.querySelectorAll('main article').length"), Math.min(24, Math.max(0, filteredPaginationCount - 24)),
+      "filtered page count follows the actual synthetic Pino result count");
+    await evaluate(`(()=>{const s=document.querySelector('#catalogo-especie');if(!s)throw new Error('species filter missing');s.value='';s.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+    await waitFor(`!new URL(location.href).searchParams.has("page")&&!new URL(location.href).searchParams.has("madera")&&new URL(location.href).searchParams.get("sede")==="sede-uno"`, "filter resets page and preserves branch");
+    await evaluate(`(()=>{const s=document.querySelector('select[aria-label="Seleccionar Sede"]');if(!s)throw new Error('branch selector missing');s.value='sede-dos';s.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+    await waitFor(`!new URL(location.href).searchParams.has("page")&&new URL(location.href).searchParams.get("sede")==="sede-dos"`, "branch change resets page");
+    await goto("/catalogo/maderas-en-tablones?page=2&sede=sede-uno");
+    await evaluate(`document.querySelector('main article a[href^="/producto/"]')?.click()`);
+    await waitFor(`location.pathname.startsWith("/producto/")`, "product navigation from paginated listing");
+    await evaluate("history.back()");
+    await waitFor(`location.pathname==="/catalogo/maderas-en-tablones"&&new URL(location.href).searchParams.get("page")==="2"`, "browser history restores paginated listing");
+    assert.equal(await evaluate("document.querySelectorAll('main article').length"), 24);
+    const pageThree = await fetch(origin + "/catalogo/maderas-en-tablones?page=3", { redirect: "manual" });
+    assert.equal(pageThree.status, 200);
+    const pageThreeHtml = await pageThree.text();
+    assert.match(pageThreeHtml.replace(/<!-- -->/g, ""), /Mostrando 49–50 de 50 productos/);
+    await goto("/catalogo/maderas-en-tablones");
+    const allStaticProducts = [...firstPageState.products];
+    await goto("/catalogo/maderas-en-tablones?page=2");
+    allStaticProducts.push(...await evaluate(`[...document.querySelectorAll('main article a[href^="/producto/"]')].map(a=>a.getAttribute('href')).filter((value,index,array)=>array.indexOf(value)===index)`));
+    await goto("/catalogo/maderas-en-tablones?page=3");
+    const lastPageProducts = await evaluate(`[...document.querySelectorAll('main article a[href^="/producto/"]')].map(a=>a.getAttribute('href')).filter((value,index,array)=>array.indexOf(value)===index)`);
+    assert.equal(lastPageProducts.length, 2);
+    allStaticProducts.push(...lastPageProducts);
+    assert.equal(allStaticProducts.length, 50);
+    assert.equal(new Set(allStaticProducts).size, 50, "static pages have no duplicated or omitted products");
+    const expectedStaticProducts = db.prepare("SELECT slug FROM productos WHERE categoriaId=? ORDER BY nombre ASC, id ASC")
+      .all(paginationCategory.id).map(row => "/producto/" + row.slug);
+    assert.deepEqual(allStaticProducts.map(href => new URL(href, origin).pathname), expectedStaticProducts,
+      "HTTP pages preserve deterministic nombre/id order independent of preserved sede query");
+    console.log("F524_DETERMINISTIC_ORDER_OK");
+    assert.ok(sitemapUrls.every(url => !new URL(url).searchParams.has("page")), "sitemap excludes paginated category variants");
+    assert.doesNotMatch(robotsText, /Disallow: \/catalogo(?:\/|\s)/, "robots keeps paginated category crawlable for noindex discovery");
+    console.log("F524_PAGINATION_SITEMAP_ROBOTS_OK");
+    await goto("/catalogo/maderas-en-tablones?page=2&sede=sede-uno");
+    const paginatedBreadcrumbs = (await currentJsonLd()).filter(value => value["@type"] === "BreadcrumbList");
+    assert.equal(paginatedBreadcrumbs.length, 1);
+    assert.deepEqual(paginatedBreadcrumbs[0].itemListElement.map(item => item.position), [1, 2]);
+    assert.equal(paginatedBreadcrumbs[0].itemListElement[1].item, origin + "/catalogo/maderas-en-tablones");
+    console.log("F524_PAGINATION_BREADCRUMB_OK");
+    const pageTwoLink = await evaluate(`document.querySelector('nav[aria-label="Paginación del catálogo"] a[href*="page=3"]')?.getAttribute('href')??null`);
+    assert.match(pageTwoLink, /sede=sede-uno/);
+    for (const width of [320, 375, 390, 768, 1024, 1440]) {
+      await call("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 768, screenWidth: width, screenHeight: 900 });
+      await goto("/catalogo/maderas-en-tablones?page=2&sede=sede-uno");
+      const responsive = await evaluate(`({innerWidth:window.innerWidth,visualWidth:window.visualViewport?.width??null,clientWidth:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth,cards:document.querySelectorAll('main article').length})`);
+      assert.equal(responsive.innerWidth, width);
+      assert.equal(responsive.visualWidth, responsive.clientWidth, `effective viewport and layout width agree at ${width}px`);
+      assert.equal(responsive.cards, 24);
+      assert.ok(responsive.scrollWidth <= responsive.clientWidth + 1, `pagination overflow at ${width}px: ${JSON.stringify(responsive)}`);
+    }
+    await call("Emulation.clearDeviceMetricsOverride");
+    console.log("F524_SERVER_PAGINATION_LIMIT_OK");
+    console.log("F524_PAGE_PARAMETER_VALIDATION_OK");
+    console.log("F524_PAGE_ONE_NORMALIZATION_OK");
+    console.log("F524_PAGE_HTTP_NOT_FOUND_OK");
+    console.log("F524_STATIC_CATALOG_COVERAGE_OK");
+    console.log("F524_EMPTY_AND_LAST_PAGE_OK");
+    console.log("F524_FILTER_CONTEXT_OK");
+    console.log("F524_BRANCH_CONTEXT_OK");
+    console.log("F524_PAGINATION_CANONICAL_OK");
+    console.log("F524_PAGINATION_FILTER_NOINDEX_OK");
+    console.log("F524_PAGINATION_REFLOW_OK");
+    console.log("F524_PAGINATION_KEYBOARD_OK");
+    console.log("F524_PAGINATION_HISTORY_OK");
+  } finally {
+    db.prepare("DELETE FROM productos WHERE id LIKE 'pag-e2e-%'").run();
+    await call("Emulation.clearDeviceMetricsOverride");
+  }
+
+  // Real ADMIN mutations change the public pagination boundary without a server restart.
+  // Rows are synthetic setup; the products crossing 24/25 and 48/49 are created/deleted through the UI.
+  const adminBoundaryCategory = db.prepare("SELECT id FROM categorias WHERE slug='maderas-en-tablones'").get();
+  const adminBoundarySpecies = "F524AdminBoundary";
+  const adminBoundaryIds = [];
+  let adminCreatedId = null;
+  const insertAdminBoundary = db.prepare(`INSERT INTO productos
+    (id,nombre,slug,descripcion,tipoProducto,categoriaId,imagenUrl,tipoMadera,espesorMm,createdAt,updatedAt)
+    VALUES(?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`);
+  const createBoundaryThroughAdmin = async name => {
+    await goto("/admin/productos/nuevo");
+    await setNative("form input[required]", name);
+    await setNative("form textarea", "Producto sintético para validar paginación administrativa.");
+    await setSelect("form select", "Prueba");
+    await setNative("form input[placeholder='Ej: Cachimbo']", adminBoundarySpecies);
+    await clickSel("form button[type='submit']");
+    await waitFor('location.pathname==="/admin/productos" && !!document.querySelector("table")', "admin-created pagination product");
+    const row = db.prepare("SELECT id FROM productos WHERE nombre=?").get(name);
+    assert.ok(row, "ADMIN create persisted the pagination boundary product");
+    adminCreatedId = row.id;
+    return row.id;
+  };
+  const setAdminBoundarySize = count => {
+    for (let index = adminBoundaryIds.length; index < count; index++) {
+      const id = `f524-admin-boundary-${String(index).padStart(3, "0")}`;
+      adminBoundaryIds.push(id);
+      insertAdminBoundary.run(id, `Admin boundary ${String(index).padStart(3, "0")}`, id,
+        "Synthetic pagination record", "MADERA_TABLON", adminBoundaryCategory.id, "", adminBoundarySpecies, 25);
+    }
+  };
+  try {
+    assert.ok(adminBoundaryCategory);
+    db.prepare("DELETE FROM productos WHERE tipoMadera=?").run(adminBoundarySpecies);
+    let filteredCount = () => db.prepare("SELECT count(*) AS count FROM productos WHERE categoriaId=? AND tipoMadera=?").get(adminBoundaryCategory.id, adminBoundarySpecies).count;
+    assert.equal(filteredCount(), 0);
+    setAdminBoundarySize(24);
+    assert.equal(filteredCount(), 24);
+    let response = await fetch(origin + "/catalogo/maderas-en-tablones?madera=" + adminBoundarySpecies + "&page=2", { redirect: "manual" });
+    assert.equal(response.status, 404);
+
+    const firstCreated = await createBoundaryThroughAdmin("ZZZ F524 Admin boundary created");
+    assert.equal(filteredCount(), 25);
+    response = await fetch(origin + "/catalogo/maderas-en-tablones?madera=" + adminBoundarySpecies + "&page=2", { redirect: "manual" });
+    assert.equal(response.status, 200, "ADMIN create makes page 2 available without server restart");
+    assert.equal(((await response.text()).match(/<article\b/g) ?? []).length, 1);
+
+    await goto("/admin/productos/" + firstCreated);
+    await setNative("form input[required]", "ZZZ F524 Admin boundary renamed");
+    await evaluate(`(()=>{const fs=[...document.querySelectorAll('fieldset')].find(x=>x.textContent.includes('Disponibilidad por sede'));const row=[...fs.querySelectorAll('div')].find(x=>x.textContent.includes('Sede sintética'));[...row.querySelectorAll('button')].find(x=>x.textContent.trim()==='No disponible').click()})()`);
+    await clickSel("form button[type='submit']");
+    await waitFor('location.pathname==="/admin/productos"', "admin-updated pagination product");
+    assert.equal(db.prepare("SELECT nombre FROM productos WHERE id=?").get(firstCreated).nombre, "ZZZ F524 Admin boundary renamed");
+    assert.equal(db.prepare("SELECT estado FROM producto_sedes WHERE productoId=? AND sedeId='sjt-test'").get(firstCreated).estado, "NO_DISPONIBLE");
+    response = await fetch(origin + "/catalogo/maderas-en-tablones?madera=" + adminBoundarySpecies + "&page=2&sede=sjt-test", { redirect: "manual" });
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /No disponible en esta sede/);
+    console.log("F524_COMMERCIAL_AVAILABILITY_OK");
+
+    await goto("/admin/productos/" + firstCreated);
+    await setSelect("form select", "Otra categoría");
+    await clickSel("form button[type='submit']");
+    await waitFor('location.pathname==="/admin/productos"', "admin category change");
+    assert.equal(db.prepare("SELECT categoriaId FROM productos WHERE id=?").get(firstCreated).categoriaId,
+      db.prepare("SELECT id FROM categorias WHERE slug='otra'").get().id);
+    assert.equal((await fetch(origin + "/catalogo/maderas-en-tablones?madera=" + adminBoundarySpecies + "&page=2", { redirect: "manual" })).status, 404);
+    assert.equal((await fetch(origin + "/catalogo/otra?madera=" + adminBoundarySpecies, { redirect: "manual" })).status, 200);
+
+    await goto("/admin/productos/" + firstCreated);
+    await setSelect("form select", "Prueba");
+    await clickSel("form button[type='submit']");
+    await waitFor('location.pathname==="/admin/productos"', "admin category restored");
+    const adminPageSize = 15;
+    let adminPage = Math.ceil(db.prepare("SELECT count(*) AS count FROM productos").get().count / adminPageSize);
+    await goto("/admin/productos?page=" + adminPage);
+    await clickSel('button[aria-label="Eliminar ZZZ F524 Admin boundary renamed"]');
+    await waitFor('!!document.querySelector("[role=dialog]")');
+    await evaluate(`[...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent.trim()==='Eliminar').click()`);
+    await waitFor('!document.querySelector("[role=dialog]") && !document.body.innerText.includes("ZZZ F524 Admin boundary renamed")', "admin delete pagination product");
+    adminCreatedId = null;
+    assert.equal(filteredCount(), 24);
+    assert.equal((await fetch(origin + "/catalogo/maderas-en-tablones?madera=" + adminBoundarySpecies + "&page=2", { redirect: "manual" })).status, 404);
+
+    setAdminBoundarySize(48);
+    assert.equal(filteredCount(), 48);
+    const fortyNineId = await createBoundaryThroughAdmin("ZZZ F524 Admin boundary 49");
+    assert.equal(db.prepare("SELECT tipoMadera FROM productos WHERE id=?").get(fortyNineId).tipoMadera, adminBoundarySpecies);
+    assert.equal(filteredCount(), 49);
+    response = await fetch(origin + "/catalogo/maderas-en-tablones?madera=" + adminBoundarySpecies + "&page=3", { redirect: "manual" });
+    assert.equal(response.status, 200, "ADMIN create makes page 3 available without server restart");
+    assert.equal(((await response.text()).match(/<article\b/g) ?? []).length, 1);
+    adminPage = Math.ceil(db.prepare("SELECT count(*) AS count FROM productos").get().count / adminPageSize);
+    await goto("/admin/productos?page=" + adminPage);
+    await clickSel('button[aria-label="Eliminar ZZZ F524 Admin boundary 49"]');
+    await waitFor('!!document.querySelector("[role=dialog]")');
+    await evaluate(`[...document.querySelectorAll('[role=dialog] button')].find(b=>b.textContent.trim()==='Eliminar').click()`);
+    await waitFor('!document.querySelector("[role=dialog]") && !document.body.innerText.includes("ZZZ F524 Admin boundary 49")', "admin delete 49th product");
+    adminCreatedId = null;
+    assert.equal(filteredCount(), 48);
+    assert.equal((await fetch(origin + "/catalogo/maderas-en-tablones?madera=" + adminBoundarySpecies + "&page=3", { redirect: "manual" })).status, 404);
+    console.log("F524_PAGINATION_ADMIN_MUTATIONS_OK");
+  } finally {
+    if (adminCreatedId) db.prepare("DELETE FROM productos WHERE id=?").run(adminCreatedId);
+    if (adminBoundaryIds.length) db.prepare(`DELETE FROM productos WHERE id IN (${adminBoundaryIds.map(() => "?").join(",")})`).run(...adminBoundaryIds);
+  }
 
   // Exercise the empty-catalog response with this disposable SQLite only.
   // Restore exact category rows in finally so following E2E checks keep their fixture.
