@@ -219,3 +219,17 @@ Las categorías públicas usan offset pagination de servidor con un tamaño fijo
 ## ADR-040 — Canonical, robots, sitemap y descubrimiento de páginas
 
 Las páginas de categoría válidas sin filtros conservan indexabilidad y tienen canonical propio, incluida cada página paginada. Variantes filtradas, también cuando están paginadas, usan `noindex, follow` y canonical normalizado que conserva filtros y página, sin sede ni parámetros no reconocidos. `page` no crea un nivel en BreadcrumbList. El sitemap conserva categorías base y productos elegibles; no incluye páginas paginadas ni combinaciones de filtros. Los enlaces HTML de paginación permiten descubrir los productos sin ampliar el sitemap.
+
+## ADR-041 — Lectura consistente del catálogo paginado mediante una sentencia SQL parametrizada
+
+**Estado: aprobado para el alcance de lectura pública paginada de categorías.**
+
+La consulta anterior ejecutaba `count` y `findMany` en una transacción interactiva de Prisma sobre SQLite. La evidencia de diagnóstico mostró que el motor iniciaba las transacciones examinadas mediante `BEGIN IMMEDIATE`; bajo cinco lecturas concurrentes se observaron P1008. El mecanismo también se reprodujo en lecturas simples, con clientes independientes y con fixtures pequeñas. No se recuperó una correlación individual de los errores HTTP originales con una consulta concreta.
+
+Se reemplaza únicamente la recuperación de una categoría paginada por una sentencia `SELECT` SQLite parametrizada construida con `Prisma.sql` y `Prisma.join`. La sentencia obtiene total, página ordenada por `nombre ASC, id ASC`, un máximo de 24 productos, datos de categoría y disponibilidades de los productos de esa página en un mismo snapshot. El total permanece disponible cuando no hay filas para la página. Prisma continúa siendo el ORM de la aplicación y se preservan las transacciones administrativas y las demás lecturas.
+
+Los filtros y el offset se enlazan como parámetros; nombres físicos y orden son estáticos. Los booleanos incluidos en esta lectura proyectan la clase SQLite con `typeof()` y el entero, y el adaptador acepta exclusivamente almacenamiento `integer` y valores Prisma `bigint` 0 o 1. No se normalizan valores inválidos ni se convierten errores de persistencia en catálogos vacíos. Los enums, aliases, relaciones y tipos requeridos también se validan antes de entregar los resultados a los componentes.
+
+El snapshot cubre el total, los productos y sus disponibilidades agregadas. Datos independientes de la selección de sede/contacto del layout quedan fuera; no se promete consistencia global de toda la respuesta ni estabilidad entre solicitudes diferentes mientras cambian los datos. El SQL depende de las tablas y columnas físicas de SQLite y requiere pruebas de regresión ante cambios de esquema. No se agregan dependencias, índices, migraciones ni cambios de esquema o configuración.
+
+La verificación local del candidato terminó con TypeScript y ESLint sin errores (cinco advertencias preexistentes), `yarn test` 91/91 y ambos smokes sintéticos con código 0. El smoke con cotizador desactivado comprobó 420 solicitudes HTTP concurrentes, todas correctas, además de límites de catálogo y rechazo de `destacado=2`. La reaceptación comparativa de rendimiento, la ejecución de Chromium específica sobre el candidato definitivo y la calibración productiva quedan para Fase 5.2.4.2.3; esta aprobación no autoriza producción. Evidencia de diagnóstico causal y prototipo: `/tmp/sjt-f5242113-20261219/evidence/`.
