@@ -207,3 +207,15 @@ Product es una entidad independiente con `@id` formado por la URL canónica de s
 ## ADR-037 — Propiedades técnicas y alcance comercial de Product
 
 Los atributos estructurados se limitan a valores visibles en la ficha: textos elegibles y dimensiones positivas en milímetros mediante `PropertyValue`; no se reinterpretan unidades ni orientaciones. Se omiten valores vacíos y propiedades que la ficha no presenta. No se emiten ofertas, precios, stock, reseñas ni valoraciones. BreadcrumbList conserva la jerarquía pública existente. Implementado y verificado con datos sintéticos en Fase 5.2.3.2.1.
+
+## ADR-038 — Paginación de servidor, offset y orden determinista
+
+Las categorías públicas usan offset pagination de servidor con un tamaño fijo de 24 productos. El orden comercial existente se conserva y `id` actúa como desempate único. El total filtrado y la página se leen dentro de una transacción breve para mantener coherencia en una petición; las escrituras concurrentes pueden esperar a su cierre. La navegación entre peticiones no representa una instantánea estable ante inserciones, eliminaciones o cambios de orden. No se añadieron índices ni se modificó el esquema.
+
+## ADR-039 — Parámetros, navegación, filtros y sede
+
+`page` usa gramática decimal positiva estricta; ausente representa la primera página y `page=1` se normaliza a la URL sin ese parámetro mediante redirección permanente interna. Entradas inválidas, repetidas y páginas fuera de rango responden 404. Los enlaces preservan filtros válidos y el contexto de sede; cambiar filtros o sede reinicia la página. La sede conserva su papel de contexto comercial y no se convierte en filtro de productos. La URL es la fuente de verdad para historial y recarga.
+
+## ADR-040 — Canonical, robots, sitemap y descubrimiento de páginas
+
+Las páginas de categoría válidas sin filtros conservan indexabilidad y tienen canonical propio, incluida cada página paginada. Variantes filtradas, también cuando están paginadas, usan `noindex, follow` y canonical normalizado que conserva filtros y página, sin sede ni parámetros no reconocidos. `page` no crea un nivel en BreadcrumbList. El sitemap conserva categorías base y productos elegibles; no incluye páginas paginadas ni combinaciones de filtros. Los enlaces HTML de paginación permiten descubrir los productos sin ampliar el sitemap.

@@ -712,3 +712,82 @@ Las cuatro transiciones administrativas de sede (próxima→operativa, operativa
 La documentación comercial confirma como referencias el nombre y origen canónicos, direcciones normalizadas propuestas y números de WhatsApp (Chiclayo y Talara comparten intencionalmente contacto). Esas referencias no certifican los registros persistidos. Razón social, RUC, teléfonos para llamadas, correo, redes definitivas, horarios especiales, coordenadas y fotografías oficiales siguen pendientes de confirmación. Por tanto **F5-ACC-06 queda PARTIAL: aceptación técnica local satisfactoria; validación empresarial pendiente**. F52-CONTENT-001 y F52-SEO-003 permanecen PARTIAL; F52-LOCAL-001 sigue abierto en su alcance empresarial residual. F523-LOCAL-003 y F523-LOCAL-004 permanecen resueltos localmente en sus alcances aprobados. C19, C26 y C39 permanecen PARTIAL; React #418 no se declara resuelto. F5-ACC-04 sigue PARTIAL y F5-ACC-07 pendiente. Fases 5.2.4 y 5.3 no se inician; Producción permanece **NO-GO**.
 
 La huella de 40 rutas permanece `e542f59dbd57a9248b192fa48c5ab01f8da5169c914c65a37846e337af39f72d`; no se realizaron cambios funcionales ni se añadieron dependencias o migraciones. La matriz HTTP, inventario, hashes y logs de esta aceptación se conservan fuera del repositorio en `/tmp/sjt-f5233.d0JpOu/`.
+
+## Fase 5.2.4.1.1 — Recuperación de gates y cierre de paginación (2026-12-19)
+
+Se completó la implementación pendiente de paginación de categorías mediante Prisma en el servidor. Se preservaron las decisiones autorizadas: offset, 24 productos por página, orden principal existente con `id` como desempate, `page` estricto, primera página sin parámetro, 404 para entradas inválidas/fuera de rango, canonical propio por página y `noindex, follow` para filtros. Filtros y sede se conservan entre páginas y se restablece la página al cambiar cualquiera de ellos. No se añadieron dependencias, índices, migraciones ni cambios de esquema. ADR-038 a ADR-040 registran los contratos.
+
+Los cinco archivos funcionales/de prueba existentes modificados fueron `scripts/verify-phase1.py`, `src/app/(public)/catalogo/[categorySlug]/page.tsx`, `src/catalogo/components/ProductFilters.tsx`, `src/sedes/components/SedeSelector.tsx` y `tests/admin-e2e.mjs`; se añadieron `src/catalogo/components/CatalogPagination.tsx`, `src/shared/lib/catalog-pagination.ts` y `tests/catalog-pagination.test.ts`. La prueba E2E ampliada usa filas sintéticas de preparación y realiza por interfaz ADMIN las mutaciones de producto; no modifica datos empresariales.
+
+### Gates y resultados
+
+La huella histórica se calculó con el manifiesto exacto de 40 rutas y blobs de HEAD `9ce368e579ee7ac02a9892d1800df59422e534d9`. La huella final cubre la unión deduplicada de esas rutas y los cambios funcionales/de prueba: 43 rutas. Python `hashlib` y Node `crypto` calcularon manifiestos byte a byte idénticos con hash individual binario, rutas ordenadas y LF real después de cada fila. Huella acumulada: `97fd0f9f2a2d540236b9db4ac6e11fc8cf0385335fe42dc97cf306e06f7ae860`. Cinco rutas históricas cambiaron legítimamente; 35 permanecieron idénticas y se añadieron tres rutas. Los documentos se excluyen de esta huella.
+
+La validación HTTP de SQLite sintética comprobó exactamente 0, 1, 23, 24, 25, 48, 49 y 250 coincidencias. Para 250 resultados se recorrieron diez páginas de 24 y una página de 10, contrastadas con IDs ordenados mediante una lectura SQLite independiente; no hubo duplicados ni omisiones. Se observaron `count` y `findMany` dentro de una transacción con `skip`, `take=24` y orden `nombre,id`; las relaciones de disponibilidad se cargaron en lote. No se recuperó el catálogo completo para aplicar `slice`.
+
+Las pruebas de concurrencia coordinadas mostraron que `BEGIN IMMEDIATE` mantiene coherentes las dos lecturas de cada petición y demora temporalmente la escritura concurrente hasta el commit. Se ensayaron inserción, eliminación, cambio de nombre/orden, eliminación del último producto y reducción de páginas. El coste observado del escritor fue aproximadamente 137–143 ms en este entorno sintético y bajo esa sincronización deliberada. Entre solicitudes distintas, offset puede desplazar resultados si el catálogo cambia; no se promete una instantánea estable durante toda la navegación.
+
+El smoke de administración completó creación, edición de nombre, disponibilidad y categoría, y eliminación ADMIN, incluyendo transiciones 24→25→24 y 48→49→48 sin reiniciar el servidor. Un VENDEDOR no puede invocar la acción de eliminación (`requireRole("ADMIN")`), preservado por la cobertura existente de autorizaciones; la eliminación por UI de este escenario se ejercitó con ADMIN. Se verificaron recuentos SQLite, HTTP, páginas que aparecen/desaparecen y disponibilidad visible con sede sintética. Fixtures temporales restauradas.
+
+| Coincidencias sintéticas | Páginas con productos | Última página | Fuera de rango |
+|---:|---:|---:|---|
+| 0 | 0 | Estado vacío HTTP 200 | página 2 HTTP 404 |
+| 1 | 1 | 1 | 404 |
+| 23 | 1 | 23 | 404 |
+| 24 | 1 | 24 | 404 |
+| 25 | 2 | 1 | 404 |
+| 48 | 2 | 24 | 404 |
+| 49 | 3 | 1 | 404 |
+| 250 | 11 | 10 | 404 |
+
+HTTP manual acreditó `page=1` como 308 interno preservando sede y sin bucle; `page=0`, negativo, decimal, cero inicial, parámetro repetido, entero extremo y páginas fuera de rango devuelven 404. Se cubrieron filtros, canonical, robots, host reenviado hostil, navegación de teclado, historial y reflow en seis anchos. Página paginada no agrega jerarquía a BreadcrumbList ni entra en sitemap. Los smokes `QUOTATIONS_ENABLED=false` y `true` finalizaron con código 0; ambos emitieron los 19 marcadores de paginación aplicables, incluidos `F524_DETERMINISTIC_ORDER_OK`, `F524_COMMERCIAL_AVAILABILITY_OK`, `F524_PAGINATION_SITEMAP_ROBOTS_OK`, `F524_PAGINATION_BREADCRUMB_OK`, `F524_PAGINATION_ADVERSARIAL_OK` y `F524_PAGINATION_ADMIN_MUTATIONS_OK`, además de `ADMIN_E2E_PASS`.
+
+Una repetición intermedia falló en una nueva aserción instrumental de orden porque comparaba rutas desnudas de SQLite con enlaces HTTP que preservaban `?sede=sede-uno`. El log se conservó en `smoke-false-final2.log`; la diferencia fue únicamente el query de contexto, no el orden de productos. Se corrigió el comparador para cotejar la secuencia de rutas (`pathname`) y conservar la aserción completa de orden; ambas ejecuciones finales pasaron. No se relajó el contrato ni se cambiaron los datos.
+
+### Benchmark A/B de producción sintética
+
+Se comparó el HEAD protegido (A) con el candidato final de runtime (B), en copias separadas y builds de producción, con dependencias, fixtures sintéticas equivalentes, Chromium móvil 390×844 DPR 1, caché de navegador deshabilitada para estas navegaciones y sin throttling. Hubo 10 solicitudes HTTP y 5 navegaciones Chromium por variante y escala. Coincidencias de tablones: 10/50/250 en catálogos de 20/100/500 productos totales. Se conservaron todas las muestras, incluidas las colas lentas. HTTP TTFB y TTFB del navegador son mediciones distintas. Consultas por solicitud: A 11, B 14; las tres consultas adicionales de B corresponden al conteo y flujo de página y no son N+1. Duración SQL aislada no disponible.
+
+| Total / coincidencias | Variante | Tarjetas | Consultas | TTFB HTTP mediana (mín–máx) | TTFB Chromium mediana | LCP mediana | Cuerpo HTTP mediano | Transferido mediano | DOM mediano |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 20 / 10 | A | 10 | 11 | 18.1 ms (16.4–33.2) | 21.9 ms | 96 ms | 115,400 B | 175,538 B | 728 |
+| 20 / 10 | B | 10 | 14 | 22.2 ms (15.4–243.8) | 25.8 ms | 100 ms | 116,204 B | 176,045 B | 728 |
+| 100 / 50 | A | 50 | 11 | 31.5 ms (24.3–51.1) | 37.6 ms | 136 ms | 368,375 B | 183,592 B | 2,769 |
+| 100 / 50 | B | 24 | 14 | 24.1 ms (20.2–213.5) | 36.8 ms | 136 ms | 207,132 B | 179,380 B | 1,456 |
+| 500 / 250 | A | 250 | 11 | 89.3 ms (81.3–121.8) | 97.1 ms | 276 ms | 1,632,086 B | 221,879 B | 12,950 |
+| 500 / 250 | B | 24 | 14 | 25.8 ms (21.7–145.7) | 41.0 ms | 136 ms | 207,294 B | 179,434 B | 1,458 |
+
+En 250 coincidencias, el cuerpo HTTP se redujo 87.3% y el DOM 88.7%; TTFB y LCP mejoraron en las medianas observadas y en la mayor parte del rango, sin afirmar rendimiento de campo. Con 10 coincidencias, B agregó 804 B al cuerpo mediano y tres consultas, con LCP mediano 4 ms mayor y DOM equivalente; el máximo HTTP atípicamente lento de 243.8 ms se conserva y eleva dispersión, por lo que no se acredita ausencia de toda regresión temporal en catálogo pequeño. Las cifras corresponden a laboratorio local sintético, no son presupuestos absolutos ni percentiles de usuarios reales. Las métricas, muestras completas y configuraciones están en `/tmp/sjt-f52411-1797740000/benchmark-summary.json` y archivos JSONL asociados.
+
+### Matriz PAG-01 a PAG-24
+
+| Criterio | Estado | Evidencia y limitación |
+|---|---|---|
+| PAG-01 — Integridad de la base protegida | PASS | HEAD, rama, referencias, seis worktrees, manifiestos y archivos protegidos verificados; índice inicial vacío. |
+| PAG-02 — Validación estricta de `page` | PASS | Pruebas unitarias y HTTP: gramática decimal, repetidos, negativos, decimales, ceros iniciales y extremos. |
+| PAG-03 — Normalización de `page=1` | PASS | HTTP sin seguimiento: 308, elimina `page`, preserva sede; destino interno. |
+| PAG-04 — Protección de offsets excesivos | PASS | Enteros seguros y rango validado por count antes de findMany; no se ejecuta offset fuera de rango. |
+| PAG-05 — Paginación real mediante Prisma | PASS | Consulta observada con `skip`, `take=24`, count compartido; no hay carga total seguida de slice. |
+| PAG-06 — Límite de 24 productos | PASS | HTTP y SQLite para 25, 49 y 250 coincidencias. |
+| PAG-07 — Orden determinista | PASS | Orden existente `nombre ASC`, desempate `id ASC`; nombres iguales en recorrido independiente. |
+| PAG-08 — Coherencia count/findMany | PASS | Transacción de lectura coordinada; coherencia dentro de la petición, con espera breve de escritor. |
+| PAG-09 — Cobertura sin duplicados ni omisiones | PASS | IDs esperados desde SQLite independiente frente a recorrido HTTP de 250 coincidencias. |
+| PAG-10 — Vacío y última página | PASS | Ocho cantidades límite; vacío HTTP 200 y últimas páginas incompletas completas. |
+| PAG-11 — 404 HTTP real | PASS | Invalidaciones y fuera de rango probados por HTTP sin seguimiento automático. |
+| PAG-12 — Preservación de filtros | PASS | Enlaces conservan filtros válidos; cambio de filtro elimina página. |
+| PAG-13 — Preservación/cambio de sede | PASS | Sede se conserva en navegación; cambio de sede vuelve a página inicial. |
+| PAG-14 — Disponibilidad/contacto comercial | PASS | Disponibilidad NO_DISPONIBLE se actualiza y se refleja con sede; contactos existentes preservados. |
+| PAG-15 — Navegación e historial | PASS | Chromium: navegación, ficha, atrás, recarga/URL directa e historial restauran página y filtros. |
+| PAG-16 — Accesibilidad | PASS local focalizado | `nav` nombrado, enlaces, `aria-current`, teclado y foco visible; no es auditoría WCAG completa. |
+| PAG-17 — Responsive/reflow | PASS local focalizado | 320, 375, 390, 768, 1024 y 1440 px sin overflow documental. |
+| PAG-18 — Canonical propio | PASS | Canonical estable de categoría e incluye página válida; no deriva de Host/X-Forwarded-Host. |
+| PAG-19 — Noindex de filtros | PASS | Variantes filtradas y paginadas usan `noindex, follow`; canonical normalizado. |
+| PAG-20 — Sitemap/robots/descubrimiento | PASS | Smokes y marcadores históricos; páginas no se añaden al sitemap, enlaces siguen disponibles. |
+| PAG-21 — BreadcrumbList/metadata | PASS | Breadcrumb conserva Inicio→Categoría; metadata de página comprobada. |
+| PAG-22 — Cambios administrativos | PASS local | Creación, nombre, categoría, disponibilidad, eliminación ADMIN y bordes 24/25 y 48/49 sin reinicio; guard vendedor respaldado por pruebas de autorización existentes. |
+| PAG-23 — Seguridad/regresiones | PASS local | Parámetros hostiles, host reenviado, suite y smokes históricos; no cambios de seguridad. |
+| PAG-24 — Arquitectura/esquema/dependencias | PASS | Cero dependencias, migraciones, índices y cambios de esquema; cotizador sin refactor. |
+
+`yarn test` pasó 90/90 (88 principales, 2 HTTP Origin). TypeScript, `node --check`, sintaxis Python, `git diff --check` y ESLint pasaron; ESLint mantiene 0 errores y las 5 advertencias preexistentes. Ambos smokes de producción sintética finalizaron con código 0. Se preservaron la suite histórica de 86 pruebas y los casos nuevos. Los errores de decodificación de fuentes sintéticas observados por Chromium son una limitación conocida del mock y no se tratan como métricas tipográficas reales.
+
+No hubo cambios de dependencias, esquema, migraciones ni índices. Se conservaron las implementaciones Organization/Store/Product, los contratos SEO, reflow y seguridad anteriores; C19, C26 y C39 siguen PARTIAL, F5-ACC-04 y F5-ACC-06 siguen PARTIAL y F5-ACC-07 permanece pendiente de aceptación de rendimiento. Fase 5.2.4.2 no se inicia; Producción continúa **NO-GO**. Evidencia privada completa: `/tmp/sjt-f52411-1797740000/`.
