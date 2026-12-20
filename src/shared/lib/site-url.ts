@@ -71,6 +71,17 @@ export function getSiteUrl(): string {
   return site.origin;
 }
 
+/** One deployment origin for uploads. Never infer it from request headers. */
+export function getUploadOrigin(): string | null {
+  if (process.env.NODE_ENV !== "production" && process.env.SJT_ENV !== "production") {
+    return getSiteUrl();
+  }
+  const auth = process.env.AUTH_URL;
+  if (auth === CANONICAL_SITE_URL || auth === "https://theedudev.com") return auth;
+  const synthetic = isolatedProductionTestOrigin(process.env.NEXT_PUBLIC_SITE_URL);
+  return auth === synthetic ? synthetic : null;
+}
+
 export function toAbsoluteUrl(pathOrUrl: string): string {
   if (!pathOrUrl) return pathOrUrl;
   if (isApprovedRemoteImage(pathOrUrl)) return pathOrUrl;

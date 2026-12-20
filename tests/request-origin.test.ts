@@ -121,7 +121,44 @@ it("rechaza Origin antes de leer multipart o adquirir procesamiento", async () =
     assert.deepEqual(calls, { auth: 1, userBudget: 0, slot: 0, formData: 0, arrayBuffer: 0, sharp: 0, publish: 0 });
     assert.deepEqual(readdirSync(process.env.IMAGES_ROOT!, { recursive: true }).sort(), unavailableFiles);
     assert.equal(await prisma.usuario.count(), unavailableUsers);
+    authState = { kind: "anonymous" };
+    await checkDeploymentOrigins(POST);
+    assert.equal(calls.auth, 3);
+    assert.equal(calls.slot, 0);
+    assert.equal(calls.formData, 0);
   } finally {
     for (const reset of restore.reverse()) reset();
+  }
+});
+
+async function checkDeploymentOrigins(POST: (request: Request) => Promise<Response>) {
+  const { getSiteUrl } = await import("../src/shared/lib/site-url");
+  const original = process.env;
+  const corporate = "https://madererasanjudastadeo.com";
+  const temporary = "https://theedudev.com";
+  try {
+    process.env = { ...original, NODE_ENV: "production", SJT_ENV: "production", NEXT_PUBLIC_SITE_URL: corporate };
+    for (const configured of [undefined, "", "http://theedudev.com", temporary + "/", temporary + ":444",
+      temporary + "@evil.invalid", temporary + "," + corporate, temporary + "?", "https://evil.invalid",
+      temporary, corporate]) {
+      if (configured === undefined) delete process.env.AUTH_URL;
+      else process.env.AUTH_URL = configured;
+      assert.equal(getSiteUrl(), corporate);
+      for (const origin of [temporary, corporate, temporary + ":", "https://@theedudev.com"]) {
+        const response = await POST(new Request(temporary + "/api/uploads", {
+          method: "POST", headers: { origin, host: "evil.invalid", "x-forwarded-host": "evil.invalid" },
+        }));
+        // Only an accepted origin reaches the anonymous auth stub.
+        assert.equal(response.status, configured === origin ? 401 : 403, String(configured) + " " + origin);
+      }
+    }
+  } finally {
+    process.env = original;
+  }
+}
+
+it("rechaza autoridades ambiguas antes de la normalización URL", () => {
+  for (const value of ["https://@theedudev.com", "https://theedudev.com:", "https://theedudev。com"]) {
+    assert.equal(isAllowedRequestOrigin(value, "https://theedudev.com"), false);
   }
 });
