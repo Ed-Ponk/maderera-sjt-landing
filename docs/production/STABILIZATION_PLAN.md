@@ -888,3 +888,100 @@ La suite completa del candidato definitivo fue **91/91** (89 pruebas principales
 F524-CONC-001 queda **resuelto y reaceptado localmente dentro de los escenarios probados**; el fallo histórico de B (3 P1008 en 50 solicitudes a concurrencia 5) permanece en el registro y no se borra. F524-DATA-001 continúa corregido y acreditado localmente. F5-ACC-07 pasa a **PARTIAL: aceptación técnica local satisfactoria; baseline de campo, calibración en VPS, observabilidad y capacidad productiva pendientes**. No se declara PASS de campo, no se mide INP ni se consulta Core Web Vitals de usuarios. F5-ACC-04 y F5-ACC-06, C19, C26 y C39 siguen PARTIAL; React #418 no se declara resuelto.
 
 La huella funcional de 43 rutas permanece `7a0ec81d9502dfe8dbff5c538d4dc4e818657e9428c2e026ecde236b2f38b308`; los manifiestos Python y Node tienen 43 filas LF y son idénticos byte a byte. Cambios funcionales: 0. Se actualiza únicamente este plan. La evidencia completa y muestras individuales están en `/tmp/sjt-f52423-20261219/` (directorio privado 0700). **Fase 5.2.4.2.3: COMPLETADA; Fases 5.2.4.2 y 5.2.4: CLOSED — CONDITIONAL PASS. Rendimiento local: PASS. Fase 5.2.5 y Fase 6 no iniciadas. Producción: NO-GO.**
+
+## Fase 5.2.5 — aceptación integrada de UX, accesibilidad, SEO y rendimiento (2026-12-19)
+
+### Integridad, contratos y evidencia
+
+La base de aceptación es HEAD `89c53776ce9f27eb2fcdc209cd9fd15a543e96b8`, rama `estabilizacion/fase-5-ux-seo`; los commits relacionados son `30e18ecc8b3c494622a9fefc429dd045c78f4bc5` (C2 funcional), `c84389ec0825de29810534bcd76f039d1ce8b047` (documentación de implementación) y `89c53776ce9f27eb2fcdc209cd9fd15a543e96b8` (aceptación de rendimiento documental). `origin/master` sigue en `c1efa5a09556057f0e257c06a6cb15a3519bb277`. El árbol y el índice estaban limpios y había seis worktrees.
+
+El inventario vigente contiene 43 rutas. Python `hashlib` y Node `crypto` calcularon SHA-256 binario por ruta ordenada; los manifiestos tienen 43 filas LF, no contienen CRLF y son idénticos byte a byte. La huella permanece `7a0ec81d9502dfe8dbff5c538d4dc4e818657e9428c2e026ecde236b2f38b308`. Los hashes de `package.json`, `yarn.lock`, `prisma/schema.prisma`, las tres migraciones y `migration_lock.toml` coinciden con la base protegida. No se accedió a SQLite empresarial.
+
+Se recuperaron las definiciones F5-ACC originales y su evolución registrada, ADR-028–ADR-041, los contratos de alcance comercial, SEO local, datos estructurados, paginación y rendimiento, y evidencia de Fase 5.1 a 5.2.4.3. La suite, smokes y benchmark se preservan por identidad exacta del código funcional; no se volvieron a ejecutar en esta aceptación. Evidencia consultada: `/tmp/sjt-f52423-20261219/`, `/tmp/sjt-f5242113-20261219/evidence/`, `/tmp/sjt-f5233.d0JpOu/` y archivos de evidencia de Fase 5.1. Los manifiestos de esta revisión integrada están en `/tmp/sjt-f525-20261219/evidence/`.
+
+### Superficies y recorridos integrados
+
+Las rutas públicas presentes son `/`, `/nosotros`, `/catalogo`, categorías `/catalogo/[categorySlug]`, fichas `/producto/[productSlug]`, `/sedes` y `/sedes/[sedeSlug]`. La superficie administrativa incluye `/admin/login`, el panel `/admin` y módulos de productos, sedes, contactos, contenido, usuarios y redes; altas y ediciones usan rutas del mismo módulo y modales interceptados. Los permisos ADMIN/VENDEDOR se conservan según los controles existentes.
+
+La evidencia sintética preservada cubre inicio–catálogo–categoría–ficha, categoría–filtros–paginación–ficha–historial, ficha–sede–contacto, sedes operativas/próximas/inactivas, disponibilidad disponible/a pedido/no disponible/sin registro, estado vacío recuperable, retorno y recarga, ambos flags del cotizador y navegación ADMIN/VENDEDOR. El E2E administrativo de ambos smokes emitió `ADMIN_E2E_PASS`; se recuperaron los recorridos del catálogo y el resumen de interacciones C2. No se ejecutó en esta fase una pasada nueva de los doce recorridos agrupados: la cobertura se conserva por sus pruebas y logs anteriores, con el alcance de datos sintéticos que allí se documenta.
+
+| Superficie/contrato | Estado integrado | Evidencia y límite |
+|---|---|---|
+| Recorridos comerciales y contexto de sede | PASS local en escenarios acreditados | E2E y transiciones sintéticas; no valida registros empresariales. |
+| Filtros, paginación, ficha e historial | PASS local | Suite PAG y navegación Chromium; URL es la fuente de verdad de página. |
+| Disponibilidad y contacto | PASS local sintético | Estados explícitos y ausencia de registro diferenciados; no se infieren datos empresariales. |
+| Catálogo vacío y rutas inexistentes | PASS local | Vacío válido recuperable; página fuera de rango y recursos inexistentes dan 404 conforme al contrato. |
+| Cotizador false/true | PASS local sintético | C2 acredita sentinel/cero operaciones cuando false y productos/cantidades al paginar y cambiar contexto cuando true. COT-001–011 siguen abiertos; true no se autoriza para producción. |
+| Administración ADMIN/VENDEDOR | PASS local dentro de E2E y suite | `ADMIN_E2E_PASS`, creación/edición permitidas, rechazo de eliminación al vendedor y controles de módulos; no es validación productiva. |
+
+### Responsive, accesibilidad y contenido
+
+Se preserva la revisión anterior de 320×568, 375×812, 390×844, 768×1024, 1024×768 y 1440×900 en las rutas/estados indicados por sus informes. La evidencia de Fase 5.1 incluye capturas y mediciones focalizadas de inicio, administración de contenido y dirección larga; PAG verificó paginación y reflow en sus seis anchos. Esto no constituye una pasada de todas las superficies por todos los viewports. No se introdujo CSS ni se volvió a ocultar contenido.
+
+La evidencia de teclado/foco, skip link, filtros, `aria-current`, navegación nombrada, controles administrativos y diálogos es focalizada. No se instaló axe/Lighthouse y no se documenta una sesión con lector de pantalla. La inspección no cubre exhaustivamente WCAG 2.2 A/AA, fondos/estados ni tecnologías de asistencia; por ello F5-ACC-04 se mantiene PARTIAL y no se certifica conformidad WCAG completa. El copy versionado es neutral y las representaciones geométricas no se presentan como fotografías. Contenido persistido, autenticidad y derechos de fotografías siguen sujetos a revisión empresarial; no se validó una base real.
+
+### SEO, datos estructurados y rendimiento preservados
+
+Los contratos de ADR-030–ADR-041 permanecen intactos. Las verificaciones HTTP sintéticas acreditan metadata/canonical sobre `https://madererasanjudastadeo.com`, independencia de Host y X-Forwarded-Host, robots, sitemap, estados de sede, páginas paginadas, filtros noindex, BreadcrumbList y Product/Store/Organization con omisiones conservadoras. Páginas válidas paginadas tienen canonical propio; `page=1` se normaliza; filtros usan `noindex, follow`; sedes no contaminan canonical y no se agregan combinaciones paginadas/filtradas al sitemap. El JSON-LD adversarial no ejecuta scripts. Esto acredita política técnica local, no indexación, elegibilidad de resultados enriquecidos ni datos empresariales reales.
+
+Se preservan de Fase 5.2.4.2.3 las 180 muestras HTTP, 60 navegaciones Chromium, perfiles complementarios, 150 solicitudes comparativas y la matriz de 420 solicitudes del candidato definitivo. En 250 coincidencias sintéticas se registraron reducciones de cuerpo HTTP del 87.29 %, DOM del 88.75 % y TTFB mediano del 78.38 %; LCP mediano bajó 47.5 % y CLS no mostró regresión. A 10 coincidencias se conservaron diez tarjetas, con el coste pequeño documentado. Las referencias de laboratorio observadas fueron JS 145,015 B false / 151,054 B true y CSS 6,712 B; no son presupuestos productivos. Rendimiento local PASS; campo, VPS, capacidad y observabilidad siguen pendientes.
+
+El 404 de `/favicon.ico` observado en el benchmark se comprobó contra `public/`: no existe favicon allí ni se encontró otro recurso con ese nombre. Es una ausencia preexistente, común a A y D, y queda como mejora no bloqueante; no se modificó en esta fase.
+
+### Matrices de aceptación integradas
+
+| Criterio original | Estado | Evidencia preservada/nueva | Límite o condición pendiente |
+|---|---|---|---|
+| F5-ACC-01 — recorrido comercial | PASS local | E2E y recorridos comerciales sintéticos. | No acredita datos empresariales reales. |
+| F5-ACC-02 — acciones comerciales reales | PASS local | Contacto y navegación existentes; no se envían mensajes. | No se abrió WhatsApp ni se simuló entrega. |
+| F5-ACC-03 — responsive/reflow | PASS en cobertura evaluada | Viewports históricos, capturas y reflow de paginación/dirección. | No todas las rutas × estados × viewports ni dispositivos físicos. |
+| F5-ACC-04 — accesibilidad esencial | PARTIAL | Teclado, foco, nombres y controles focalizados. | Sin lector de pantalla ni evaluación exhaustiva WCAG 2.2. |
+| F5-ACC-05 — SEO técnico | PASS local | HTTP, metadata, canonical, robots, sitemap, datos estructurados y paginación. | Rastreo/indexación externa y DNS/TLS productivos no probados. |
+| F5-ACC-06 — SEO local | PARTIAL | Política de sede y datos estructurados neutral técnicamente comprobados. | NAP, horarios, teléfonos, redes, contenido y fotografías requieren confirmación empresarial. |
+| F5-ACC-07 — rendimiento | PARTIAL | Aceptación sintética local y comparación A/D acreditadas. | Campo, VPS, red real, capacidad y observabilidad pendientes. |
+| F5-ACC-08 — hidratación/regresiones actuales | PASS local en cobertura | Suite y smokes del candidato; sin nuevo error atribuido a esta fase. | C26/React #418 histórico conserva causa desconocida; no se declara resuelto. |
+| F5-ACC-09 — preservación de seguridad | PASS local en cobertura | Suite, smokes, controles HTTP y datos sintéticos. | No equivale a certificación productiva ni reemplaza Fase 6/7. |
+
+| Matriz complementaria | Estado | Evidencia resumida / limitación |
+|---|---|---|
+| UXSEO-INT-01 Integridad y contratos históricos | PASS | 43 rutas, huella, seis worktrees, commits y contratos recuperados. |
+| UXSEO-INT-02 Recorridos comerciales | PASS local en cobertura | Recorridos preservados en E2E/smokes; no se repitieron doce journeys nuevos. |
+| UXSEO-INT-03 Sede y disponibilidad | PASS local sintético | Estados, selección explícita, contactos y transiciones probados. |
+| UXSEO-INT-04 Responsive y reflow | PASS en cobertura, no universal | Viewports y superficies concretas; cobertura cruzada incompleta. |
+| UXSEO-INT-05 Teclado y foco | PASS local focalizado | Navegación, foco y controles de paginación/admin. |
+| UXSEO-INT-06 Accesibilidad de tareas esenciales | PARTIAL | Sin tecnología de asistencia ni evaluación exhaustiva. |
+| UXSEO-INT-07 Contenido e identidad visual | PARTIAL | Copy estático neutral; contenido persistido, autenticidad y derechos pendientes. |
+| UXSEO-INT-08 Metadata y canonical | PASS local | Canonical fijo, metadata y host adversarial. |
+| UXSEO-INT-09 Indexación y sitemap | PASS local | Robots, elegibilidad, páginas y exclusiones verificadas; indexación externa pendiente. |
+| UXSEO-INT-10 SEO local | PARTIAL | Implementación técnica acreditada; validación de empresa/NAP pendiente. |
+| UXSEO-INT-11 Datos estructurados de producto | PASS local sintético | Solo hechos visibles y respaldados, sin precio/stock/rating inventados; autenticidad no verificada. |
+| UXSEO-INT-12 Paginación y filtros | PASS local | Suite PAG y benchmark del candidato. |
+| UXSEO-INT-13 Rendimiento local | PASS | PERF-ACC 16/16 en laboratorio; no es rendimiento de campo. |
+| UXSEO-INT-14 Cotizador false/true | PASS local sintético | Interacción y almacenamiento acreditados; cotizador true no autorizado a producción. |
+| UXSEO-INT-15 Administración y roles | PASS local en cobertura | E2E ADMIN/VENDEDOR y pruebas versionadas. |
+| UXSEO-INT-16 Seguridad y regresiones | PASS local en cobertura | Suite y smokes preservados; C19/C26/C39 retienen sus límites. |
+| UXSEO-INT-17 Pendientes comerciales/productivos | PARTIAL | Lista y fase de tratamiento mantienen abiertos los pendientes. |
+| UXSEO-INT-18 Integridad y trazabilidad | PASS | Manifiestos Python/Node idénticos y árbol limpio al inicio. |
+
+### Hallazgos y pendientes residuales
+
+| Hallazgo | Estado/impacto actual | Tratamiento y condición de cierre |
+|---|---|---|
+| F5-ACC-04 | PARTIAL; cobertura de asistencia incompleta. | Fase 7: evaluación con tecnologías de asistencia y estados restantes. |
+| F5-ACC-06 / F52-LOCAL-001 / F52-CONTENT-001 | PARTIAL; datos comerciales reales no validados. | Confirmación empresarial autorizada de NAP, canales, horarios, copy, fotos y derechos. |
+| F5-ACC-07 | PARTIAL; rendimiento local PASS. | Fase 6/7: línea base de campo, VPS, capacidad y observabilidad. |
+| C19 | PARTIAL; certificación empresarial pendiente. | Fase 6 con fuentes y registros autorizados. |
+| C26 | PARTIAL; React #418 histórico sin causa atribuida. | Mantener seguimiento; no declarar resuelto sin evidencia causal. |
+| C39 | PARTIAL; logs internos de framework/dependencias fuera del presupuesto. | Fase 6: retención, rotación y límites operativos. |
+| F52-SEO-003 | PARTIAL; datos referenciales/persistidos requieren revisión. | Revisión editorial y del origen de registros; sin inferir errores por aproximación. |
+| F3-MIG-001 | Pendiente de infraestructura/datos. | Ensayo de migración sobre copia empresarial autorizada y reconciliación. |
+| F3-DATA001 | Pendiente comercial. | Confirmar datos pendientes e incorporar con autorización. |
+| F3-DATA002 | Definición histórica no localizada en documentos recuperados. | No se le atribuye estado ni cierre; recuperar su fuente antes de reclasificar. |
+| F3-FS-001 | Riesgo residual de archivo/SQLite. | Procedimiento de ventana sin escrituras, recuperación y tratamiento de huérfanos. |
+| F3-CACHE001 | Limitación de pestañas ya abiertas tras cambio. | Nueva consulta refleja datos actualizados; no se trata como invalidación global de pestañas. |
+| F3-QA002 | Cobertura de navegador limitada a Chromium. | Otros navegadores/plataformas en aceptación futura si se requieren. |
+| COT-001 a COT-011 | Abiertos; exposición reducida por cotizador desactivado. | No activar cotizador en producción hasta resolverlos en alcance autorizado. |
+| `/favicon.ico` | 404 preexistente; no se halló recurso en `public/`. | Mejora no bloqueante; fuera de esta fase. |
+| Infraestructura, backup y recuperación | Pendientes productivos. | Fase 6: proxy/TLS/HSTS, VPS, instalación desde caché vacía, backup/restore y operación. |
+
+La aceptación integrada no encontró un bloqueo funcional local nuevo dentro de la evidencia revisada. Se recomienda **iniciar Fase 5.3** con alcance aprobado y conservar los PARTIAL anteriores; esta recomendación no cierra Fase 5 ni inicia Fase 5.3/Fase 6. Fase 5.2.5 queda **COMPLETADA — CONDITIONAL PASS**. F5-ACC-04, F5-ACC-06 y F5-ACC-07 permanecen PARTIAL; C19, C26 y C39 permanecen PARTIAL; React #418 no se declara resuelto. Cambios funcionales: 0. Huella funcional: `7a0ec81d9502dfe8dbff5c538d4dc4e818657e9428c2e026ecde236b2f38b308`. Fase 5.3: recomendada, no iniciada. Fase 6: no iniciada. **Producción: NO-GO.**
