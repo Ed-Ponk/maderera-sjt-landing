@@ -985,3 +985,128 @@ El 404 de `/favicon.ico` observado en el benchmark se comprobó contra `public/`
 | Infraestructura, backup y recuperación | Pendientes productivos. | Fase 6: proxy/TLS/HSTS, VPS, instalación desde caché vacía, backup/restore y operación. |
 
 La aceptación integrada no encontró un bloqueo funcional local nuevo dentro de la evidencia revisada. Se recomienda **iniciar Fase 5.3** con alcance aprobado y conservar los PARTIAL anteriores; esta recomendación no cierra Fase 5 ni inicia Fase 5.3/Fase 6. Fase 5.2.5 queda **COMPLETADA — CONDITIONAL PASS**. F5-ACC-04, F5-ACC-06 y F5-ACC-07 permanecen PARTIAL; C19, C26 y C39 permanecen PARTIAL; React #418 no se declara resuelto. Cambios funcionales: 0. Huella funcional: `7a0ec81d9502dfe8dbff5c538d4dc4e818657e9428c2e026ecde236b2f38b308`. Fase 5.3: recomendada, no iniciada. Fase 6: no iniciada. **Producción: NO-GO.**
+
+## Fase 5.3 — cierre formal de UX, SEO y rendimiento (2026-12-19)
+
+### Integridad y contratos reconciliados
+
+La base autorizada es HEAD `7fb4a55671bc74aea3308b089ab2396c9219f21d`, rama `estabilizacion/fase-5-ux-seo`; `origin/master` permanece `c1efa5a09556057f0e257c06a6cb15a3519bb277`. Los identificadores abreviados se resolvieron como C2 funcional `30e18ecc8b3c494622a9fefc429dd045c78f4bc5`, documentación de implementación `c84389ec0825de29810534bcd76f039d1ce8b047` y aceptación de rendimiento `89c53776ce9f27eb2fcdc209cd9fd15a543e96b8`. El commit de esta fase se registra abajo. Inicialmente, árbol e índice limpios, seis worktrees y sin procesos de aplicación/navegador propios.
+
+Se verificaron los hashes protegidos de `package.json`, `yarn.lock`, `prisma/schema.prisma`, tres migraciones SQL y `migration_lock.toml`. Python `hashlib` y Node `crypto` recomputaron el inventario de 43 rutas; sus manifiestos contienen 43 filas y 43 LF reales, sin CRLF, y coinciden byte a byte. Huella: `7a0ec81d9502dfe8dbff5c538d4dc4e818657e9428c2e026ecde236b2f38b308`. Identidades, manifiestos y resultados de la revisión están en `/tmp/sjt-fase53-20261219/` (0700).
+
+Fuentes de contrato recuperadas: `STABILIZATION_PLAN.md` (Fase 5.1, 5.2.1–5.2.5, matrices SEO-INT/LOCAL/PROD/PAG/PERF-ACC/UXSEO-INT), `DECISIONS.md` (ADR-028–ADR-041), `SCOPE_V1.md`, `COMMERCIAL_DATA.md`, `ENVIRONMENT.md`, `ABUSE_PROTECTION.md` e `IMAGE_SECURITY.md`. F5-ACC-01–09 y UXSEO-INT-01–18 se consignan en las tablas siguientes. REC-01–12 se recuperan de la autorización de Fase 5.2.5 de esta conversación; no se localizó una matriz REC anterior versionada separada. No se inventaron criterios de SEO-INT, LOCAL, PROD, PAG ni PERF-ACC: sus definiciones y evidencias originales permanecen en las secciones de cierre referenciadas de este plan. ADR-028–041 corresponden a las políticas y la implementación vigentes; no se encontró contradicción que requiera reabrirlos.
+
+### Matriz de recorridos REC
+
+Los recorridos siguientes se acreditan por E2E, pruebas de contrato y logs sintéticos anteriores. No se ejecutó una nueva corrida agrupada de los doce; las celdas distinguen evidencia completa/combinada y preservan límites.
+
+| ID y contrato original | Estado | Evidencia e identidad | Limitación |
+|---|---|---|---|
+| REC-01 Inicio → catálogo → categoría → producto | PASS local, evidencia compuesta | E2E público, enlaces del inicio y pruebas HTTP/Chromium de categoría y ficha sobre el candidato funcional. | No hay nueva corrida agrupada del camino completo. |
+| REC-02 Producto → características → selección de sede → contacto | PASS local sintético, evidencia compuesta | Ficha/metadata, disponibilidad por sede, selector y CTA comercial cubiertos por E2E y pruebas comerciales. | Se verificó destino; no se abrió WhatsApp ni se envió mensaje. |
+| REC-03 Categoría → filtros → paginación → ficha → retorno | PASS local | PAG-12/15, interacción C2 con paginación, contexto e historial; identidad del código funcional preservada. | Fixture sintética. |
+| REC-04 Inicio → sedes → sede operativa → contacto | PASS local sintético, evidencia compuesta | Inicio, índice/ficha de sede, elegibilidad Store, asociación y CTA verificadas en smokes/SEO E2E. | Contactos sintéticos; sin entrega externa. |
+| REC-05 Nosotros → selección de sede → contacto | PASS local sintético | Fase 5.1 comprobó CTA contextual y selección explícita con canal relacionado. | No se valida el registro empresarial. |
+| REC-06 Producto sin disponibilidad registrada | PASS local sintético | Contrato comercial/test distingue `SIN_REGISTRO` de estado no disponible; copy “Disponibilidad por confirmar”. | Sin datos persistidos empresariales. |
+| REC-07 Producto a pedido | PASS local sintético | Smoke verifica `A_PEDIDO` y texto “Disponible bajo pedido”. | No constituye inventario físico. |
+| REC-08 Producto no disponible en una sede | PASS local sintético | E2E, actualización administrativa y respuesta pública verifican “No disponible en esta sede”. | Fixture de sede sintética. |
+| REC-09 Catálogo vacío y recuperación por navegación | PASS local | PAG-10/cardinalidades y UX de estado vacío con enlace de recuperación. | No se modifica el estado real del catálogo. |
+| REC-10 Sede próxima e inexistente | PASS local sintético | Próxima: 200, `noindex, follow`, sin Store; inexistente/inactiva: 404. | Estado local de fixtures. |
+| REC-11 Historial y recarga | PASS local | PAG-15 comprueba URL directa, recarga, navegación atrás y conservación de filtros/contexto. | Restauración exacta del scroll sigue dependiente del navegador. |
+| REC-12 Contacto con cotizador apagado | PASS local sintético | Smoke false/C2 comprueba CTA comercial, carrito no montado, sentinel preservado y cero operaciones de almacenamiento. | No habilita cotizador true en producción. |
+
+### Consolidación de UX, accesibilidad y SEO
+
+La superficie verificada se mantiene en rutas reales: Inicio, Nosotros, catálogo/índice, categorías de tablones y triplay, paginación, fichas, índice y fichas de sedes, login y módulos administrativos de productos, sedes, contactos, contenido, usuarios y redes. `ADMIN_E2E_PASS` aparece en ambos smokes definitivos; sus pruebas ejercitan ADMIN y VENDEDOR, creación/edición autorizadas y restricciones del vendedor. No se amplían permisos. Los recorridos de contactos no navegan fuera del servidor sintético.
+
+Responsive/reflow preserva los viewports históricos 320×568, 375×812, 390×844, 768×1024, 1024×768 y 1440×900 para las rutas y estados que los informes identifican. No equivale a cobertura de todas las combinaciones. La accesibilidad preserva skip link, teclado/foco, nombres, etiquetas y navegación de paginación/modales dentro de la cobertura documentada. No existe evaluación suficiente con lector de pantalla ni auditoría WCAG 2.2 completa. No se encontró evidencia de que una tarea esencial sea imposible por teclado; el límite pendiente es de cobertura y asistencia, no se convierte en PASS de conformidad.
+
+SEO-INT-01–16, LOCAL-01–16 y PROD-01–16 conservan los estados/evidencias documentados en las matrices originales de este plan: Organization, Store, Product, BreadcrumbList, elegibilidad, canonical, robots, sitemap, transiciones, seguridad JSON-LD e integridad son PASS local en sus escenarios; SEO-INT-11–13, F5-ACC-06 y contenido/NAP conservan PARTIAL por autenticidad, derechos y validación empresarial. Canonical permanece `https://madererasanjudastadeo.com`; no se deriva de Host/X-Forwarded-Host. No se consultaron buscadores ni datos empresariales. No se garantiza resultado enriquecido ni indexación externa.
+
+### Rendimiento, contrato comercial y seguridad
+
+La matriz definitiva PERF-ACC es 16/16 PASS local, con los límites ya documentados. A 250 coincidencias sintéticas, D frente a A redujo cuerpo HTTP 87.29 %, DOM 88.75 %, TTFB mediano 78.38 % y LCP mediano 47.5 %; CLS mediano 0 y máximo de 24 tarjetas. Con diez coincidencias se preservaron diez tarjetas y se documentó el coste adicional no material. La concurrencia incluye **420/420** solicitudes del smoke de implementación y, por separado, **150** de reaceptación comparativa: 50 A-500, 50 D-500 y 50 D-20, todas 200. No se atribuyen las 150 a D. Consistencia dentro de la sentencia y ausencia de N+1 se preservan en los escenarios aprobados; no se promete estabilidad de offset entre peticiones bajo escrituras. F524-CONC-001 queda resuelto localmente en ese alcance; F524-DATA-001 permanece corregido localmente.
+
+El contrato comercial v1.0 permanece sin cambios: cotizador apagado por defecto, contacto por sede, selección explícita, estados basados en registros, ningún precio/inventario/contacto ficticio, ningún envío automático y SQLite. Chiclayo y Talara conservan contacto compartido aprobado. El cotizador `true` se conserva en pruebas sintéticas, pero COT-001–011 siguen abiertos y no se autoriza activarlo en producción. Las garantías históricas de autenticación, autorización, sesiones, último ADMIN, rate limiting, Origin/CSRF, CSP, imágenes, límites, errores sanitizados y SQL parametrizado se preservan por suite/smokes/identidad; C19/C26/C39 conservan sus límites.
+
+Suite 91/91 (89 principales y dos HTTP Origin) y smokes false/true código 0 se recuperaron con logs y correspondencia del código funcional `30e18ec`/huella de 43 rutas. Los marcadores `ADMIN_E2E_PASS`, los 19 marcadores de paginación y `F524_HTTP_CARDINALITIES_OK`, `F524_BOOLEAN_RUNTIME_OK`, `F524_CANDIDATE_CONCURRENCY_420_OK` se verificaron en sus logs aplicables. Se preservan por identidad; no se declaran como ejecuciones nuevas de Fase 5.3.
+
+### F3-DATA002 y favicon
+
+La búsqueda focalizada de F3-DATA002 inspeccionó `STABILIZATION_PLAN.md`, `COMMERCIAL_DATA.md`, `DECISIONS.md`, historial Git de documentos y evidencia privada recuperada. El `git log -S` no encontró una definición primaria anterior recuperable; `COMMERCIAL_DATA.md` sí enumera como pendientes teléfonos de llamada, correo comercial, redes, horarios especiales, coordenadas, fotos oficiales/derechos y verificación de direcciones, pero no los atribuye formalmente a F3-DATA002. Por tanto se registra **limitación de trazabilidad**, no una definición ni un estado inventados. Las obligaciones comerciales permanecen bajo F3-DATA001/F5-ACC-06/F52-LOCAL-001 y la referencia comercial.
+
+El recurso `/favicon.ico` devolvió 404 en A y D. `public/` contiene logos e imagen Open Graph, pero no favicon; no hay metadata `icons` explícita en `src`. No se encontró alternativa válida. No afecta al flujo de compra/consulta y no es regresión de D. Se clasifica **mejora no bloqueante**, recomendada antes del lanzamiento público mediante un recurso aprobado; no se cambia en este cierre.
+
+### Registro consolidado de riesgos residuales
+
+| ID | Definición y estado sustentado | Clase/impacto | Responsable propuesto, fase y cierre verificable |
+|---|---|---|---|
+| F0-ENV-003 | `tsx` es devDependency y el respaldo puede no tener ejecutor en instalación productiva; OPEN. | Preparación/backup; puede impedir respaldo operativo. | Plataforma, Fase 6: elegir entorno separado/compilación/dependencia y probar instalación objetivo. |
+| DEP-007 | Instalación offline con caché y lockfile frozen comprobada; descarga desde caché vacía/hosting no verificados. | Riesgo de reproducibilidad, no regresión funcional. | Plataforma, Fase 6: instalación limpia en plataforma objetivo. |
+| F3-MIG-001 | Ensayo de reconciliación con copia empresarial pendiente. | Infraestructura/datos; riesgo de transición. | DBA/operaciones, Fase 6: copia autorizada, comparación, corte y rollback verificables. |
+| F3-DATA001 | Datos aportados requieren confirmación/carga empresarial. | Pendiente comercial. | Responsable de negocio, Fase 6 antes de publicar datos: aprobación de identidad/valores y verificación de canal. |
+| F3-DATA002 | Definición exacta no recuperada; la referencia de datos comerciales no puede asignarse por aproximación. | Trazabilidad/comercial. | Responsable de estabilización + negocio: recuperar fuente primaria o dejarlo explícitamente sin reclasificar; no cerrar por inferencia. |
+| F3-FS001 | Consistencia SQLite/archivos con riesgo residual de huérfanos fuera de transacción. | Operación de almacenamiento. | Aplicación/operaciones, Fase 6: ventana sin escrituras, inventario y recuperación comprobados. |
+| F3-CACHE001 | Pestañas ya abiertas pueden conservar estado hasta recarga/consulta nueva. | Limitación operativa conocida. | Aplicación/operaciones: documentar recarga; no prometer invalidación global. |
+| F3-QA002 | E2E se centra en Chromium. | Limitación de cobertura. | QA: definir navegadores objetivo y añadirlos a aceptación pre-lanzamiento si corresponden. |
+| F52-CONTENT-001 / F52-SEO-003 / F52-LOCAL-001 | Copy estático neutral; contenido persistido/referencias, NAP, fotografías y datos locales requieren origen/empresa. | Pendiente comercial y editorial. | Negocio/SEO, antes de lanzamiento público: aprobar datos, copy y derechos y contrastar lo visible/estructurado. |
+| F5-ACC-04 | Accesibilidad esencial con cobertura parcial; sin lector de pantalla/exhaustividad WCAG. | Cobertura; mantener atención a bloqueos de tareas. | QA/accesibilidad, Fase 7: tecnología de asistencia y criterios restantes. |
+| F5-ACC-06 | SEO local técnico cubierto, validación empresarial pendiente. | Pendiente comercial. | Negocio/SEO, antes de lanzamiento. |
+| F5-ACC-07 | Laboratorio PASS; campo/VPS/capacidad/observabilidad pendientes. | Infraestructura/productivo. | Performance/operaciones, Fase 6 y aceptación posterior. |
+| C19 | Certificación empresarial pendiente; PARTIAL. | Comercial/productivo. | Negocio/operaciones, con registros autorizados en Fase 6. |
+| C26 | React #418 histórico no reproducido, causa desconocida; PARTIAL. | Trazabilidad/calidad. | Frontend/QA: mantener seguimiento; resolver solo con nueva evidencia causal, sin declararlo corregido. |
+| C39 | Logs internos fuera del presupuesto de eventos de aplicación; PARTIAL. | Observabilidad. | Operaciones, Fase 6: retención, rotación, límites y acceso definidos. |
+| COT-001–011 | Defectos del cotizador; OPEN, exposición mitigada al mantenerlo apagado. | Fuera de alcance comercial v1.0 mientras disabled; riesgo si se reactiva. | Producto/ingeniería: resolver con autorización antes de activar `true`. |
+| Favicon | `/favicon.ico` 404 sin recurso alternativo encontrado. | Mejora visual no bloqueante. | Diseño/Frontend antes del lanzamiento: suministrar icono aprobado y verificar respuesta. |
+| Dependencias/build limpio | Versiones congeladas y reproducción local; cache vacía, advisories/plataforma y hosting pendientes. | Infraestructura/cadena de suministro. | Plataforma, Fase 6: evaluación de advisories y build/install limpio sin actualizar fuera de autorización. |
+| Persistencia/backups/restore | Ensayos sintéticos previos; operación, volumen, ventana sin escrituras y restore empresarial no certificados. | Bloqueo de despliegue. | Operaciones, Fase 6: política, copia autorizada, integrity check, restore y RPO/RTO aprobados. |
+| Proxy, origen, rate limiting y recursos | Controles de aplicación preservados; proxy/TLS/HSTS, buffering upstream y capacidad VPS no evaluados. | Bloqueo de despliegue. | Plataforma/seguridad, Fase 6: topología y pruebas del entorno definitivo, sin asumir límites. |
+| Observabilidad/capacidad/rollback | No hay calibración de campo ni operación productiva. | Bloqueo de despliegue. | Operaciones, Fase 6: alertas, logs, límites, rollout y rollback probados. |
+| Dominio/correo | Origen canónico aprobado; DNS/continuidad del correo no verificados. | Dependencia comercial/infraestructura. | Negocio + plataforma, Fase 6: verificar configuración y continuidad sin cambiar DNS en este cierre. |
+
+La severidad numérica solo se conserva cuando aparece en la fuente original; no se asignan prioridades inventadas. No todos los pendientes pertenecen exclusivamente a Fase 6: accesibilidad puede requerir Fase 7; datos y favicon requieren negocio/diseño; COT queda fuera de v1.0 hasta reautorización.
+
+### Matrices definitivas
+
+| Criterio F5 original | Definición original | Estado definitivo | Evidencia/alcance | Pendiente |
+|---|---|---|---|---|
+| F5-ACC-01 | Recorrido comercial | PASS local | E2E y recorridos sintéticos preservados. | Ninguno local identificado; datos reales no validados. |
+| F5-ACC-02 | Acciones comerciales reales | PASS local | CTA/contacto existentes y destino; no envío. | Validar canales reales antes de publicar. |
+| F5-ACC-03 | Responsive y reflow | PASS en cobertura | Viewports/rutas históricas y PAG. | No es cobertura universal. |
+| F5-ACC-04 | Accesibilidad esencial | PARTIAL | Teclado, foco, labels/nombres y paginación focalizados. | Lector de pantalla, WCAG 2.2 exhaustiva y otros estados. |
+| F5-ACC-05 | SEO técnico | PASS local | Matriz SEO-INT y pruebas HTTP/JSON-LD. | Rastreo externo, DNS/TLS e indexación reales. |
+| F5-ACC-06 | SEO local | PARTIAL | Política técnica Organization/Store y elegibilidad local. | Validación NAP/datos/fotos empresariales. |
+| F5-ACC-07 | Rendimiento | PARTIAL | PERF-ACC 16/16 local; benchmark A/D. | Campo, VPS, capacidad y observabilidad. |
+| F5-ACC-08 | Hidratación actual | PASS local en cobertura | Suite/smokes sin regresión nueva atribuida. | C26/#418 conserva causa histórica desconocida. |
+| F5-ACC-09 | Preservación de seguridad | PASS local en cobertura | Controles y smokes de seguridad preservados. | No certifica entorno productivo. |
+
+| Matriz complementaria | Estado consolidado | Referencia/alcance |
+|---|---|---|
+| UXSEO-INT-01 | PASS | Integridad y contratos, 43 rutas. |
+| UXSEO-INT-02 | PASS local combinado | REC/E2E preservados; no una nueva corrida agrupada. |
+| UXSEO-INT-03 | PASS local sintético | Sede y disponibilidad. |
+| UXSEO-INT-04 | PASS dentro de cobertura | Responsive/reflow, sin cobertura universal. |
+| UXSEO-INT-05 | PASS focalizado | Teclado y foco. |
+| UXSEO-INT-06 | PARTIAL | Accesibilidad de tareas sin tecnología de asistencia. |
+| UXSEO-INT-07 | PARTIAL | Datos persistidos/autenticidad/derechos empresariales. |
+| UXSEO-INT-08 | PASS local | Metadata y canonical. |
+| UXSEO-INT-09 | PASS local | Robots, sitemap e indexabilidad técnica. |
+| UXSEO-INT-10 | PARTIAL | Validación SEO local empresarial. |
+| UXSEO-INT-11 | PASS local sintético | Product estructurado desde propiedades visibles y respaldadas. |
+| UXSEO-INT-12 | PASS local | Paginación y filtros, PAG. |
+| UXSEO-INT-13 | PASS local | PERF-ACC 16/16 laboratorio. |
+| UXSEO-INT-14 | PASS local sintético | Cotizador false/true; true no habilitado a producción. |
+| UXSEO-INT-15 | PASS local en cobertura | Administración y roles. |
+| UXSEO-INT-16 | PASS local en cobertura | Seguridad/regresiones, sin certificación de hosting. |
+| UXSEO-INT-17 | PARTIAL | Pendientes comerciales y productivos registrados. |
+| UXSEO-INT-18 | PASS | Manifiestos e identidad verificados. |
+
+PAG-01–24 y PERF-ACC-01–16 se conservan en las matrices detalladas de Fases 5.2.4.1/5.2.4.2.3 de este plan. SEO-INT-01–16, LOCAL-01–16 y PROD-01–16 permanecen en sus tablas de Fase 5.2.3; el estado PARTIAL de SEO-INT-11–13 y límites comerciales no cambia. Las matrices se referencian, no se reemplazan por el resumen UXSEO-INT.
+
+### Transferencia preliminar a Fase 6
+
+Fase 6 puede empezar con evaluación (no ejecución autorizada por este cierre) de: runtime Node/Next y soporte de dependencias; instalación/build desde caché vacía; provisión aislada de SQLite y persistencia de imágenes; permisos/propietario y espacio; migraciones/reconciliación; secretos y rotación; backups cifrados, retención, restore e integridad; recuperación del único ADMIN; reverse proxy, TLS/HSTS, cabeceras, origen y rate limiting upstream; límites de recursos/Sharp; supervisor, reinicio y señales; logs/métricas/alertas y retención; carga/capacidad medida; despliegue/rollback; dominio y continuidad de correo. Los criterios de cierre deben fijarse antes de cada operación. No se elige proveedor ni tamaño VPS, no se contrata, no se tocan DNS/hosting ni datos y no se ejecuta ninguna instalación o despliegue aquí.
+
+### Cierre
+
+No se detectó un bloqueo funcional local nuevo. Fase 5 queda **CLOSED — CONDITIONAL PASS**; Fase 5.1, 5.2.1–5.2.5 conservan sus cierres condicionados. UX local queda acreditada según cobertura, SEO técnico local acreditado y rendimiento local PASS. F5-ACC-04, F5-ACC-06 y F5-ACC-07, C19/C26/C39 y COT-001–011 mantienen sus estados y condiciones; React #418 no se declara resuelto. Fase 6 queda **RECOMENDADA, NO INICIADA**; Fase 7 no iniciada. Producción continúa **NO-GO**. No hubo cambios funcionales: huella de 43 rutas intacta. El commit de cierre es documental y no altera evidencia de pruebas.
