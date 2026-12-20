@@ -1110,3 +1110,11 @@ Fase 6 puede empezar con evaluación (no ejecución autorizada por este cierre) 
 ### Cierre
 
 No se detectó un bloqueo funcional local nuevo. Fase 5 queda **CLOSED — CONDITIONAL PASS**; Fase 5.1, 5.2.1–5.2.5 conservan sus cierres condicionados. UX local queda acreditada según cobertura, SEO técnico local acreditado y rendimiento local PASS. F5-ACC-04, F5-ACC-06 y F5-ACC-07, C19/C26/C39 y COT-001–011 mantienen sus estados y condiciones; React #418 no se declara resuelto. Fase 6 queda **RECOMENDADA, NO INICIADA**; Fase 7 no iniciada. Producción continúa **NO-GO**. No hubo cambios funcionales: huella de 43 rutas intacta. El commit de cierre es documental y no altera evidencia de pruebas.
+
+## Fase 6.2 y 6.2.1 · 20 de diciembre de 2026
+
+**Fase 6.2 CERRADA — CONDITIONAL PASS LOCAL.** La Fase 6 global sigue en implementación parcial. Se preserva la validación local de 6.1. La Fase 6.2.1 obtiene CONDITIONAL PASS local. Se validó la compatibilidad con el dominio temporal mediante AUTH_URL (ADR-042) y se resolvió localmente DYNAMIC_SERVER_USAGE en categoría, producto y sede (ADR-043). La canónica corporativa, SJT_CLIENT_IP_MODE=off, BACKUP_RETENTION=disabled y QUOTATIONS_ENABLED=false permanecen en la instalación preliminar. Ver [evidencias y criterios](../../deploy/fase6/VALIDACION.md) y [manual sin Codex en el VPS](../../deploy/fase6/README.md).
+
+Se verificó compilación con SQLite vacía, alta desde el panel, persistencia, respaldo con imágenes y restauración separada. Suite 92/92 y manifiestos 3/3. Smokes true y false completos con salida 0, previa incidencia React #418 en el primer false. Mantener C26 abierto, reproducir con trazas si reaparece y no atribuir causalidad sin aislamiento. No cambiar el cierre de fases anteriores.
+
+El cierre autoriza cuatro commits locales. La publicación de la rama y la instalación privada en el VPS requieren autorizaciones posteriores. Siguen pendientes las pruebas reales del perímetro y de recursos, la protección frente a intentos repetidos de Basic Auth, la autorización de certificados y la revisión externa protegida. La publicación definitiva requiere su propia decisión y sigue en NO-GO. No se modificaron DNS, correo, firewall ni infraestructura remota.
