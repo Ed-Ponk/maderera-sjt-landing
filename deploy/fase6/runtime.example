@@ -1,0 +1,5 @@
+# Solo hostname, sin esquema, puerto ni ruta. Compose deriva AUTH_URL. Ver ADR-042.
+DOMAIN=theedudev.com
+SJT_DIR=/var/lib/maderera-sjt/web-comercial
+SECRET_DIR=/etc/maderera-sjt/web-comercial
+RELEASE=f6-001

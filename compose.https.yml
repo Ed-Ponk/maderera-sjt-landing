@@ -1,0 +1,9 @@
+services:
+  caddy:
+    ports: !override
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/fase6/public.caddy:/etc/caddy/Caddyfile:ro
+      - ${SJT_DIR:?}/public-data:/data
+      - ${SJT_DIR:?}/public-config:/config

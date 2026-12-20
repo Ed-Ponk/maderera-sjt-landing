@@ -1,0 +1,91 @@
+name: sjt-fase6
+x-common: &common
+  user: "1000:1000"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: local
+    options: {max-size: 10m, max-file: "3"}
+x-env: &env
+  NODE_ENV: production
+  SJT_ENV: production
+  SJT_DATA_ROOT: /data
+  DATABASE_URL: file:/data/database/prod.db
+  IMAGES_ROOT: /data/images
+  BACKUP_RETENTION: disabled
+  SJT_CLIENT_IP_MODE: "off"
+  QUOTATIONS_ENABLED: "false"
+  NEXT_PUBLIC_SITE_URL: https://madererasanjudastadeo.com
+x-data: &data
+  type: bind
+  source: ${SJT_DIR:?}/runtime
+  target: /data
+  bind: {create_host_path: false}
+services:
+  web:
+    <<: *common
+    image: sjt6-web:${RELEASE:?}
+    build: {context: ., dockerfile: Dockerfile.prod, target: web}
+    environment:
+      <<: *env
+      AUTH_URL: https://${DOMAIN:?}
+      AUTH_TRUST_HOST: "true"
+      ADMIN_HOST: admin.invalid
+    secrets: [auth]
+    volumes: [*data]
+    networks: [backend]
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/admin/login').then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+  ops:
+    <<: *common
+    image: sjt6-ops:${RELEASE:?}
+    build: {context: ., dockerfile: Dockerfile.prod, target: operations}
+    profiles: [ops]
+    network_mode: none
+    environment: *env
+    volumes: [*data]
+  backup:
+    <<: *common
+    image: sjt6-ops:${RELEASE:?}
+    profiles: [ops]
+    network_mode: none
+    environment:
+      <<: *env
+      BACKUP_DIR: /data/backups
+    volumes:
+      - *data
+      - type: bind
+        source: ${SJT_DIR:?}/backups
+        target: /data/backups
+        bind: {create_host_path: false}
+    secrets: [hmac]
+    command: [backup]
+  caddy:
+    <<: *common
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment:
+      DOMAIN: ${DOMAIN:?}
+    networks: [edge, backend]
+    ports:
+      - "127.0.0.1:18080:80"
+      - "127.0.0.1:18443:443"
+    sysctls: {net.ipv4.ip_unprivileged_port_start: "0"}
+    restart: unless-stopped
+    volumes:
+      - ./deploy/fase6:/etc/caddy:ro
+      - ${SJT_DIR:?}/caddy-data:/data
+      - ${SJT_DIR:?}/caddy-config:/config
+    secrets: [gate]
+    command: ["caddy","run","--config","/etc/caddy/Caddyfile","--adapter","caddyfile"]
+networks:
+  backend: {internal: true}
+  edge: {}
+secrets:
+  auth: {file: "${SECRET_DIR:?}/auth"}
+  hmac: {file: "${SECRET_DIR:?}/hmac"}
+  gate: {file: "${SECRET_DIR:?}/gate"}

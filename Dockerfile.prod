@@ -1,0 +1,43 @@
+FROM node:24.2.0-bookworm-slim@sha256:b30c143a092c7dced8e17ad67a8783c03234d4844ee84c39090c9780491aaf89 AS base
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
+ && install -d -m 700 -o node -g node /app /data /prod
+WORKDIR /app
+USER node
+ENV NEXT_TELEMETRY_DISABLED=1 CHECKPOINT_DISABLE=1
+
+FROM base AS deps
+COPY --chown=node:node package.json yarn.lock ./
+RUN test "$(yarn --version)" = 1.22.22 && PRISMA_SKIP_POSTINSTALL_GENERATE=1 yarn install --frozen-lockfile --non-interactive
+COPY --chown=node:node prisma prisma
+RUN DATABASE_URL=file:/data/prod.db yarn prisma generate
+
+FROM deps AS builder
+COPY --chown=node:node src src
+COPY --chown=node:node public public
+COPY --chown=node:node *.ts *.json *.mjs ./
+ENV NODE_ENV=production SJT_ENV=production SJT_DATA_ROOT=/data DATABASE_URL=file:/data/prod.db IMAGES_ROOT=/data/images \
+    NEXT_PUBLIC_SITE_URL=https://madererasanjudastadeo.com QUOTATIONS_ENABLED=false SJT_CLIENT_IP_MODE=off BACKUP_RETENTION=disabled
+RUN umask 077 && mkdir /data/images && test ! -e /data/prod.db \
+ && yarn prisma migrate deploy && AUTH_SECRET="$(openssl rand -hex 48)" yarn build
+RUN PRISMA_SKIP_POSTINSTALL_GENERATE=1 yarn install --production --offline --frozen-lockfile --non-interactive --modules-folder /prod/node_modules
+
+FROM base AS web
+ENV NODE_ENV=production
+COPY --from=builder /prod/node_modules ./node_modules
+COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=builder /app/public ./public
+COPY --from=builder /app/package.json /app/next.config.ts ./
+COPY --from=builder --chown=node:node /app/.next ./.next
+RUN node -e 'require("@prisma/client"); console.log(require("sharp").versions.vips)'
+CMD ["sh","-ec","umask 077; test -s /data/database/prod.db; export AUTH_SECRET=$(cat /run/secrets/auth); test \"${#AUTH_SECRET}\" -ge 64; exec node_modules/.bin/next start -H 0.0.0.0 -p 3000"]
+
+FROM base AS operations
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends sqlite3 bash
+USER node
+COPY --from=deps --chown=node:node /app/ /app/
+COPY src src
+COPY tsconfig.json ./
+COPY scripts scripts
+COPY deploy/fase6 deploy/fase6
+ENTRYPOINT ["bash","deploy/fase6/ops.sh"]

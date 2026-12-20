@@ -1,0 +1,23 @@
+@alias host www.{$DOMAIN}
+redir @alias https://{$DOMAIN}{uri} 308
+route {
+	basic_auth {
+		import /run/secrets/gate
+	}
+	@oversize expression `{http.request.header.Content-Length} != "" && int({http.request.header.Content-Length}) > 6291456`
+	respond @oversize 413
+	request_body {
+		max_size 6291456
+	}
+	@robots path /robots.txt
+	respond @robots "User-agent: *
+Disallow: /" 200
+	@blocked path /sitemap.xml /.env* /.git/* /prisma/* /backups/* /database/*
+	respond @blocked 404
+	reverse_proxy web:3000 {
+		header_up -Authorization
+		header_up -Forwarded
+		header_up -X-Real-IP
+		header_up X-SJT-Client-IP {remote_host}
+	}
+}
