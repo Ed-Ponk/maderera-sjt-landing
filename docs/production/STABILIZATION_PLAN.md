@@ -807,3 +807,84 @@ TypeScript sin emisión: PASS. ESLint: cero errores y cinco advertencias preexis
 ADR-041 registra el alcance, consistencia, parametrización, validación runtime y riesgos de mantenimiento de la consulta. El inventario funcional conserva las 43 rutas existentes. Manifiestos independientes Python `hashlib` y Node `crypto`, con 43 filas y LF real, coinciden byte a byte; huella funcional actualizada: `7a0ec81d9502dfe8dbff5c538d4dc4e818657e9428c2e026ecde236b2f38b308`.
 
 F524-DATA-001 queda corregido y acreditado localmente para la lectura de categoría. F524-CONC-001 cuenta con corrección implementada y 420 solicitudes exitosas en este ensayo acotado; permanece pendiente la reaceptación comparativa definitiva. PERF-ACC-11 conserva el FAIL histórico hasta dicha reaceptación; PERF-ACC-15 sigue PARTIAL y F5-ACC-07 permanece bloqueado. F5-ACC-04 y F5-ACC-06, C19, C26 y C39 conservan PARTIAL. La Fase 5.2.4.2.3 no se inicia. Rendimiento de campo y calibración productiva continúan pendientes. **Producción: NO-GO.** Evidencia nueva del candidato local: `/tmp/sjt-f5242113-20261219/evidence/`.
+
+
+## Fase 5.2.4.2.3 — Reaceptación definitiva de rendimiento del catálogo paginado (2026-12-19)
+
+La reaceptación se ejecutó contra dos exportaciones privadas independientes: A, commit `9ce368e579ee7ac02a9892d1800df59422e534d9`, catálogo anterior a la paginación; D, candidato funcional versionado `30e18ecc8b3c494622a9fefc429dd045c78f4bc5`, bajo HEAD documental `c84389ec0825de29810534bcd76f039d1ce8b047`. `origin/master` permaneció en `c1efa5a09556057f0e257c06a6cb15a3519bb277`. Los builds D se generaron por separado con `QUOTATIONS_ENABLED=false` y `true`; sus BUILD_ID fueron `CpYdZcEsLwChoKKtq_crj` y `G1UXX_8VbYxV-wlTYOdA9`; A `BYXeWwnLkzHGpQvoHCoq2`. Los manifiestos de dependencias de A y D coinciden con los protegidos (`package.json` `754babcc…2bf17`, `yarn.lock` `9a315b5b…6f4e`); Node v24.2.0, Yarn 1.22.22, Chromium 159.0.8154.6. El entorno fue WSL2/Linux, 4 CPU disponibles y 4.3 GiB de memoria total (aprox. 3.8 GiB disponibles al iniciar). No se instalaron dependencias ni se modificó el sistema.
+
+Se recuperaron las bases deterministas aprobadas, con hashes idénticos entre A y D: 20 productos / 10 coincidencias (`333f1183…b72b406f`), 100 / 50 (`10f4bf21…0b0de56b5`) y 500 / 250 (`14428e4f…ea95821a`). La distribución de categorías, especies, espesores, destacados, imágenes y disponibilidades coincide; las fotografías fueron imágenes sintéticas locales y las fuentes se sirvieron mediante el mock local. Se verificó el hash antes de cada bloque. No se reutilizaron resultados de B como si fueran D.
+
+### HTTP: 30 muestras por variante y escala
+
+Se registraron cinco calentamientos separados por grupo y 30 muestras medidas por grupo (180 en total), con peticiones seriales, A/D en orden alternado entre escalas y `Accept-Encoding: identity`. `TTFB` es tiempo hasta recibir encabezados HTTP; el cuerpo es sin comprimir. No hubo errores de estado. Se conservaron las muestras individuales y estadísticas min/Q1/mediana/Q3/IQR/P90/P95/máx. Los percentiles usan interpolación lineal de rango `(n−1)p`; P95 de 30 muestras es descriptivo, no una estimación de producción.
+
+| Total / coincidencias | Variante | HTTP | Tarjetas | TTFB mediana (min–máx) | IQR TTFB | Cuerpo mediano |
+|---|---|---:|---:|---:|---:|---:|
+| 20 / 10 | A | 30/30 200 | 10 | 13.89 ms (12.27–29.39) | 2.16 ms | 115,502 B |
+| 20 / 10 | D | 30/30 200 | 10 | 14.56 ms (12.62–18.47) | 2.48 ms | 116,306 B |
+| 100 / 50 | A | 30/30 200 | 50 | 25.23 ms (22.07–46.94) | 3.86 ms | 368,477 B |
+| 100 / 50 | D | 30/30 200 | 24 | 17.83 ms (15.15–27.68) | 2.22 ms | 207,234 B |
+| 500 / 250 | A | 30/30 200 | 250 | 80.00 ms (71.73–94.68) | 11.57 ms | 1,632,188 B |
+| 500 / 250 | D | 30/30 200 | 24 | 17.30 ms (15.42–23.94) | 2.65 ms | 207,396 B |
+
+Con 250 coincidencias, D redujo el cuerpo HTTP un **87.29 %** y el TTFB mediano un **78.38 %** frente a A. Con 10 coincidencias se mantuvieron las diez tarjetas; el cuerpo aumentó 804 B (0.70 %) y la mediana TTFB aumentó 0.67 ms. Sus rangos e IQR se solapan ampliamente; esto no constituye una regresión material reproducible.
+
+### Chromium principal y perfiles complementarios
+
+La matriz principal tuvo diez navegaciones por variante y escala, viewport 390×844, DPR 1, caché deshabilitada, sin throttling y resolución de red externa bloqueada. LCP y CLS se midieron directamente mediante `PerformanceObserver`; no son métricas de campo. La tabla presenta mediana y dispersión Q1–Q3 de diez muestras.
+
+| Productos totales | A: LCP mediana (Q1–Q3) | D: LCP mediana (Q1–Q3) | A: DOM mediano / tarjetas | D: DOM mediano / tarjetas | CLS mediano A / D |
+|---:|---:|---:|---:|---:|---:|
+| 20 | 102 ms (93–122) | 104 ms (97–114) | 728 / 10 | 729 / 10 | 0 / 0 |
+| 100 | 136 ms (132–139) | 124 ms (116–136) | 2,770 / 50 | 1,457 / 24 | 0 / 0 |
+| 500 | 240 ms (222–275) | 126 ms (112–136) | 12,952 / 250 | 1,458 / 24 | 0 / 0 |
+
+En 250 coincidencias, el DOM cayó **88.75 %** y la mediana LCP **47.5 %**. El catálogo pequeño mantuvo el contenido y no mostró regresión material de LCP o CLS. En la comparación principal, los bytes transferidos medianos (comprimidos por el navegador) fueron aproximadamente 234,064 B en A frente a 191,615 B en D para 250 coincidencias; los bytes decodificados fueron 2,128,685 B y 704,518 B, respectivamente. Los bytes decodificados no representan memoria del navegador.
+
+El perfil móvil limitado emuló CPU 4×, latencia 150 ms, descarga 200 KiB/s y subida 96,000 B/s, con caché deshabilitada. Con 10 coincidencias, LCP mediano A/D fue 496/496 ms y CLS 0/0. Con 250, fue 952/524 ms y CLS 0/0. En escritorio 1440×900 y 250 coincidencias, LCP mediano A/D fue 312/188 ms; CLS mediano 0.0334/0. No se presentaron estos perfiles como dispositivos ni redes físicas.
+
+Un control focalizado de consola en diez navegaciones D y diez A del escenario de 500 productos registró únicamente la respuesta 404 de `/favicon.ico` en la primera navegación de cada variante; el recurso no existe en ninguna exportación. No hubo diferencia A/D ni errores de JavaScript o hidratación en ese control. Este 404 es preexistente y ajeno a la consulta de paginación.
+
+### Páginas posteriores, flags y recursos
+
+D respondió diez veces cada URL base sin filtros: página 1 (200, 24 productos, canonical de categoría, `index, follow`), página 6 (200, 24, canonical propio con `page=6`, `index, follow`), página 11 (200, 10, canonical propio con `page=11`, `index, follow`) y página 12 (404 real, cero tarjetas, sin canonical y `noindex`). También se observaron páginas filtradas con canonical normalizado que conserva el filtro, excluye sede y usa `noindex, follow`. Los resultados filtrados están separados de las páginas base indexables.
+
+Se midieron siete rutas con ambos flags y cinco navegaciones por ruta/flag (70 muestras válidas). La primera ejecución asignó por error la base de 500 productos a la etiqueta de categoría pequeña; se conservó y excluyó ese grupo de diez observaciones. Se repitió solo categoría de 10 coincidencias con la base de 20 productos y se formó el conjunto final de 70: cinco observaciones por cada ruta y flag, todas HTTP 200. La mediana de JavaScript transferido en la categoría de 10 fue 145,015 B (`false`) y 151,054 B (`true`); CSS 6,712 B en ambos. Para la categoría de 250, JS fue 145,015 / 151,054 B y CSS 6,712 B. Las demás rutas están detalladas en la evidencia privada.
+
+Las referencias de laboratorio se cumplen en las rutas medidas: JavaScript móvil <150 kB con `false`, <160 kB con `true`, y CSS por ruta <8 kB, interpretados como bytes transferidos (no decodificados). Con `false`, la suite y los recorridos equivalentes preservan interfaz ausente, carrito no montado, sentinel y cero operaciones de almacenamiento. Con `true`, las pruebas de interacción C2 acreditaron añadir dos productos, modificar cantidad, paginar, cambiar filtro/sede, visitar ficha y regresar con IDs/cantidades conservados; la diferencia entre C2 y D es únicamente extraer el validador booleano a una función compartida, sin cambios en el cotizador. Los builds D independientes y sus siete rutas recibieron respuesta 200.
+
+### Prisma, concurrencia y consistencia
+
+La lectura paginada de D ejecuta un `$queryRaw` parametrizado (`Prisma.sql` / `Prisma.join`) que contiene total, productos de página, categoría y disponibilidades de los productos de esa página; las relaciones uno-a-muchos se agregan después del límite. El código no abre una transacción interactiva ni genera `BEGIN IMMEDIATE` para esa lectura. La instrumentación C2 se reutiliza por equivalencia de SQL y predicado; la única diferencia con C2 es la extracción de `storedSqliteBoolean`. No hay una consulta por tarjeta (N+1). Otras lecturas independientes de metadata y layout existen y no se describen como parte de ese único snapshot. No se midió una duración SQL exclusiva.
+
+Se preserva la matriz definitiva anterior de 420/420 respuestas HTTP 200 sobre el candidato funcional `30e18ec` (marcador `F524_CANDIDATE_CONCURRENCY_420_OK`, evidencia del smoke `false`). Se añadieron 150 solicitudes con barreras de cinco: A-500 50/50, D-500 50/50 y D-20 50/50 HTTP 200; cero P1008, P2028, SQLITE_BUSY, timeouts o respuestas vacías falsas. Las latencias de esta tanda incluyen la espera de coordinación de cada barrera y no estiman latencia natural. No se interpreta esta concurrencia acotada como capacidad máxima productiva.
+
+En una escritura abierta coordinada sobre D, el GET vio el estado anterior coherente (`destacado=0`, `DISPONIBLE`); después del commit vio `destacado=1`, `A_PEDIDO`. En una segunda fixture, una escritura abierta que reducía 25 coincidencias a 24 dejó la página 2 legible con un producto durante la escritura; tras el commit, la misma URL respondió HTTP 404. No se exige que una petición refleje una escritura posterior a su sentencia ni se promete estabilidad de offset entre peticiones independientes.
+
+### Garantías preservadas y aceptación
+
+La suite completa del candidato definitivo fue **91/91** (89 pruebas principales y 2 HTTP Origin), y ambos smokes de producción sintética (`false` y `true`) terminaron con código 0 en la fase de implementación. Se reutilizan por identidad exacta del código funcional versionado; no se volvieron a ejecutar en esta aceptación. Se verificaron sus registros y marcadores históricos, incluidos `F524_HTTP_CARDINALITIES_OK`, `F524_BOOLEAN_RUNTIME_OK` y `F524_CANDIDATE_CONCURRENCY_420_OK`, además de los 19 marcadores de paginación. No se atribuye la suite ni los smokes a un código diferente.
+
+| Criterio | Estado actual | Evidencia y límite |
+|---|---|---|
+| PERF-ACC-01 — identidad de variantes y entorno | PASS | Exportaciones A/D, builds y dependencias identificados; WSL2 y recursos registrados. |
+| PERF-ACC-02 — fixtures | PASS | Tres bases sintéticas byte-identificadas y cardinalidades verificadas. |
+| PERF-ACC-03 — cobertura y límite | PASS | 24 tarjetas máximas; cobertura estática, cardinalidades y recorrido completo preservados. |
+| PERF-ACC-04 — cuerpo HTTP | PASS | 30 muestras/grupo; reducción de 87.29 % a 250 coincidencias. |
+| PERF-ACC-05 — DOM | PASS | 60 navegaciones; reducción mediana de 88.75 % a 250 coincidencias. |
+| PERF-ACC-06 — TTFB | PASS local | Mejora de 78.38 % a 250; pequeño costo de 0.67 ms a 10 coincidencias sin regresión material. |
+| PERF-ACC-07 — LCP y CLS | PASS local | Medición directa A/D; mejora de LCP en catálogo grande, CLS sin regresión. Sin valor de campo. |
+| PERF-ACC-08 — catálogo pequeño | PASS | Diez productos preservados; diferencias de cuerpo, TTFB y LCP pequeñas frente a dispersión. |
+| PERF-ACC-09 — operaciones Prisma | PASS dentro del alcance | Una sentencia paginada; traza C2 equivalente. Otras consultas de metadata/layout no se atribuyen a ella. |
+| PERF-ACC-10 — N+1 | PASS | Relaciones agregadas por la sentencia limitada; sin consulta por tarjeta. |
+| PERF-ACC-11 — concurrencia y consistencia | PASS local | 420 históricas más 150 comparativas sin error y dos intercalaciones coherentes. El FAIL histórico de B se conserva. |
+| PERF-ACC-12 — feature flags | PASS local | 70 navegaciones válidas y controles funcionales del carrito preservados por equivalencia. |
+| PERF-ACC-13 — referencias JS/CSS | PASS local | Medidas por ruta debajo de las referencias de laboratorio; no son límites productivos. |
+| PERF-ACC-14 — perfiles complementarios | PASS | Perfil móvil limitado y escritorio completados con configuración registrada. |
+| PERF-ACC-15 — regresiones funcionales y seguridad | PASS local | Suite 91/91 y smokes `false`/`true` reutilizados por identidad exacta; el 404 de favicon es común a A/D. No certifica seguridad productiva. |
+| PERF-ACC-16 — integridad y trazabilidad | PASS | 43 rutas, huella y manifiestos independientes verificados. |
+
+F524-CONC-001 queda **resuelto y reaceptado localmente dentro de los escenarios probados**; el fallo histórico de B (3 P1008 en 50 solicitudes a concurrencia 5) permanece en el registro y no se borra. F524-DATA-001 continúa corregido y acreditado localmente. F5-ACC-07 pasa a **PARTIAL: aceptación técnica local satisfactoria; baseline de campo, calibración en VPS, observabilidad y capacidad productiva pendientes**. No se declara PASS de campo, no se mide INP ni se consulta Core Web Vitals de usuarios. F5-ACC-04 y F5-ACC-06, C19, C26 y C39 siguen PARTIAL; React #418 no se declara resuelto.
+
+La huella funcional de 43 rutas permanece `7a0ec81d9502dfe8dbff5c538d4dc4e818657e9428c2e026ecde236b2f38b308`; los manifiestos Python y Node tienen 43 filas LF y son idénticos byte a byte. Cambios funcionales: 0. Se actualiza únicamente este plan. La evidencia completa y muestras individuales están en `/tmp/sjt-f52423-20261219/` (directorio privado 0700). **Fase 5.2.4.2.3: COMPLETADA; Fases 5.2.4.2 y 5.2.4: CLOSED — CONDITIONAL PASS. Rendimiento local: PASS. Fase 5.2.5 y Fase 6 no iniciadas. Producción: NO-GO.**
