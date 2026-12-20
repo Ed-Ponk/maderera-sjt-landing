@@ -12,7 +12,8 @@ import { BranchIllustration } from "@/shared/components/visual/BranchIllustratio
 import { pageMetadata } from "@/shared/lib/seo-metadata";
 import { storeStructuredData } from "@/shared/lib/structured-data";
 
-export const revalidate = 300;
+// Request-specific branch cookies prevent ISR even when the build has no slugs.
+export const revalidate = 0;
 export const dynamicParams = true;
 
 export async function generateStaticParams() {
